@@ -50,12 +50,12 @@ data class XmppChatMessage(val from: String, val body: String, val outgoing: Boo
 
 class XmppSession(private val context: Context) {
     private val mainHandler = Handler(Looper.getMainLooper())
-    private var connection: AbstractXMPPConnection? = null
-    private var chatManager: ChatManager? = null
-    private var muc: MultiUserChat? = null
-    private var mucRoom: String = ""
-    private var mucNick: String = ""
-    private var mucMessageListener: MessageListener? = null
+    @Volatile private var connection: AbstractXMPPConnection? = null
+    @Volatile private var chatManager: ChatManager? = null
+    @Volatile private var muc: MultiUserChat? = null
+    @Volatile private var mucRoom: String = ""
+    @Volatile private var mucNick: String = ""
+    @Volatile private var mucMessageListener: MessageListener? = null
     var joinedRoom by mutableStateOf("")
 
     // Saved for reconnect.
@@ -64,7 +64,7 @@ class XmppSession(private val context: Context) {
     private var savedHost: String = ""
     private var savedPort: Int = 5222
     private var savedRegister: Boolean = false
-    private var manualDisconnect: Boolean = false
+    @Volatile private var manualDisconnect: Boolean = false
     private var reconnectAttempts: Int = 0
     private val maxReconnectAttempts = 5
 
@@ -160,9 +160,10 @@ class XmppSession(private val context: Context) {
                 cm.addIncomingListener(incomingListener)
                 // Auto-accept incoming subscription requests so contacts can see presence.
                 runCatching { Roster.getInstanceFor(conn).subscriptionMode = Roster.SubscriptionMode.accept_all }
-                connectedJid = conn.user?.toString() ?: jid
+                val jidStr = conn.user?.toString() ?: jid
                 reconnectAttempts = 0
-                mainHandler.post { status = "connected"; error = "" }
+                savedRegister = false
+                mainHandler.post { connectedJid = jidStr; status = "connected"; error = "" }
             } catch (e: Exception) {
                 mainHandler.post {
                     status = "disconnected"

@@ -465,12 +465,18 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
                     // The guest layout stays composed under full-page overlays so its Surface and lease survive them.
                     if (base == Screen.FULLSCREEN) FullscreenScreen(this@MainActivity, guestSurface) else HomeScreen(this@MainActivity, guestSurface)
                     // Pages rise into place rather than appearing: the guest keeps running behind them.
-                    AnimatedContent(overlay, Modifier.fillMaxSize().clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { }, transitionSpec = {
-                        (fadeIn(tween(190)) + slideInVertically(tween(190)) { it / 28 }) togetherWith fadeOut(tween(120))
-                    }, label = "page") { page ->
+                    // Consume touches in empty regions behind a shown page so they cannot reach the guest, but
+                    // keep the page's own controls tappable by placing the scrim behind the page content.
+                    Box(Modifier.fillMaxSize()) {
+                        if (overlay != null) {
+                            Box(Modifier.fillMaxSize().clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { })
+                        }
+                        AnimatedContent(overlay, Modifier.fillMaxSize(), transitionSpec = {
+                            (fadeIn(tween(190)) + slideInVertically(tween(190)) { it / 28 }) togetherWith fadeOut(tween(120))
+                        }, label = "page") { page ->
                     when (page) {
                         Screen.LOADING -> Ios6Page {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -502,6 +508,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
                             else -> {}
                         }
                     }
+                    }  // inner Box (scrim + page)
                     if (preparationOpen) PrepareOverlay()
                     SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = 96.dp))
                 }

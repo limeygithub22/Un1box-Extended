@@ -1,6 +1,7 @@
 package org.un1box.android
 
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.foundation.background
@@ -10,19 +11,23 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.foundation.Image
 import androidx.compose.runtime.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,6 +45,7 @@ import org.jivesoftware.smack.tcp.XMPPTCPConnectionConfiguration
 import org.jivesoftware.smackx.iqregister.AccountManager
 import org.jivesoftware.smackx.muc.MultiUserChat
 import org.jivesoftware.smackx.muc.MultiUserChatManager
+import org.jivesoftware.smackx.vcardtemp.VCardManager
 import org.jivesoftware.smack.roster.Roster
 import org.jxmpp.jid.EntityBareJid
 import org.jxmpp.jid.impl.JidCreate
@@ -47,6 +53,7 @@ import org.jxmpp.jid.parts.Resourcepart
 import org.jxmpp.jid.parts.Localpart
 
 data class XmppChatMessage(val from: String, val body: String, val outgoing: Boolean)
+data class XmppContact(val jid: String, val name: String, val avatar: ByteArray? = null)
 
 class XmppSession(private val context: Context) {
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -69,6 +76,7 @@ class XmppSession(private val context: Context) {
     private val maxReconnectAttempts = 5
 
     val messages = mutableStateListOf<XmppChatMessage>()
+    val contacts = mutableStateListOf<XmppContact>()
     var status by mutableStateOf("disconnected") // disconnected|connecting|registering|connected|reconnecting
     var error by mutableStateOf("")
     var connectedJid by mutableStateOf("")
@@ -164,6 +172,7 @@ class XmppSession(private val context: Context) {
                 reconnectAttempts = 0
                 savedRegister = false
                 mainHandler.post { connectedJid = jidStr; status = "connected"; error = "" }
+                refreshContacts()
             } catch (e: Exception) {
                 mainHandler.post {
                     status = "disconnected"
@@ -243,6 +252,7 @@ class XmppSession(private val context: Context) {
                 val bare = JidCreate.bareFrom(target)
                 roster.preApproveAndCreateEntry(bare, target, null)
                 mainHandler.post { error = "Contact added: $target" }
+                refreshContacts()
             } catch (e: Exception) {
                 mainHandler.post { error = "Add contact failed: ${e.message ?: e.javaClass.simpleName}" }
             }
@@ -293,6 +303,34 @@ class XmppSession(private val context: Context) {
         }.start()
     }
 
+    fun refreshContacts() {
+        Thread {
+            try {
+                val conn = connection ?: return@Thread
+                val roster = org.jivesoftware.smack.roster.Roster.getInstanceFor(conn)
+                if (!roster.isLoaded()) roster.reloadAndWait()
+                val entries = roster.entries.toList()
+                val list = entries.map { e -> XmppContact(e.jid.toString(), (e.name ?: e.jid.toString()), null) }
+                mainHandler.post { contacts.clear(); contacts.addAll(list) }
+                val vm = VCardManager.getInstanceFor(conn)
+                entries.forEach { e ->
+                    runCatching {
+                        val vcard = vm.loadVCard(e.jid as org.jxmpp.jid.EntityBareJid)
+                        val avatar = vcard.avatar
+                        if (avatar != null) {
+                            mainHandler.post {
+                                val idx = contacts.indexOfFirst { it.jid == e.jid.toString() }
+                                if (idx >= 0) contacts[idx] = contacts[idx].copy(avatar = avatar)
+                            }
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                mainHandler.post { error = "Contacts load failed: ${e.message ?: e.javaClass.simpleName}" }
+            }
+        }.start()
+    }
+
     fun leaveRoom() {
         if (muc == null) { error = "Not in a room"; return }
         Thread {
@@ -313,7 +351,7 @@ class XmppSession(private val context: Context) {
             runCatching { chatManager?.removeIncomingListener(incomingListener) }
             runCatching { connection?.disconnect() }
             connection = null; chatManager = null
-            mainHandler.post { joinedRoom = ""; status = "disconnected"; connectedJid = ""; error = "" }
+            mainHandler.post { joinedRoom = ""; contacts.clear(); status = "disconnected"; connectedJid = ""; error = "" }
         }.start()
     }
 }
@@ -363,6 +401,22 @@ fun ChatBubble(m: XmppChatMessage, dark: Boolean = Ios6.isDark()) {
 }
 
 @Composable
+fun ContactAvatar(avatar: ByteArray?, size: androidx.compose.ui.unit.Dp) {
+    val bitmap = remember(avatar) { avatar?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
+    Box(
+        Modifier.size(size).clip(CircleShape)
+            .background(Ios6.GrayButtonBottom),
+        contentAlignment = Alignment.Center
+    ) {
+        if (bitmap != null) {
+            Image(bitmap, contentDescription = null, Modifier.fillMaxSize())
+        } else {
+            Text("?", color = Ios6.ink(Ios6.isDark()))
+        }
+    }
+}
+
+@Composable
 fun MessagingScreen(host: GuestHost) {
     val context = LocalContext.current
     val session = remember { XmppSession(context) }
@@ -372,8 +426,30 @@ fun MessagingScreen(host: GuestHost) {
     var hostName by remember { mutableStateOf("") }
     var port by remember { mutableStateOf("5222") }
     var register by remember { mutableStateOf(false) }
+    var rememberLogin by remember { mutableStateOf(false) }
+    var autoTried by remember { mutableStateOf(false) }
     var peer by remember { mutableStateOf("") }
     var input by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        val prefs = context.getSharedPreferences("xmpp", Context.MODE_PRIVATE)
+        val savedJid = prefs.getString("jid", "") ?: ""
+        val savedPassword = prefs.getString("password", "") ?: ""
+        val savedHost = prefs.getString("host", "") ?: ""
+        val savedPort = prefs.getString("port", "5222") ?: "5222"
+        val savedRegister = prefs.getBoolean("register", false)
+        if (prefs.getBoolean("remember", false)) {
+            rememberLogin = true
+            if (savedJid.isNotEmpty()) jid = savedJid
+            if (savedPassword.isNotEmpty()) password = savedPassword
+            hostName = savedHost
+            port = savedPort
+            register = savedRegister
+            if (savedJid.isNotEmpty() && savedPassword.isNotEmpty() && !autoTried) {
+                autoTried = true
+                session.connect(savedJid, savedPassword, savedHost, savedPort.toIntOrNull() ?: 5222, savedRegister)
+            }
+        }
+    }
     val listState = rememberLazyListState()
     val dark = Ios6.isDark()
 
@@ -424,6 +500,11 @@ fun MessagingScreen(host: GuestHost) {
                     Spacer(Modifier.width(8.dp))
                     Text("Register new account", color = Ios6.ink(dark))
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = rememberLogin, onCheckedChange = { rememberLogin = it })
+                    Spacer(Modifier.width(8.dp))
+                    Text("Remember login", color = Ios6.ink(dark))
+                }
                 val enabled = session.status !in listOf("connecting", "registering", "reconnecting")
                 Box(
                     Modifier
@@ -435,7 +516,18 @@ fun MessagingScreen(host: GuestHost) {
                             enabled = enabled,
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
-                        ) { session.connect(jid, password, hostName, port.toIntOrNull() ?: 5222, register) },
+                        ) {
+                            val prefs = context.getSharedPreferences("xmpp", Context.MODE_PRIVATE)
+                            if (rememberLogin) {
+                                prefs.edit()
+                                    .putString("jid", jid).putString("password", password)
+                                    .putString("host", hostName).putString("port", port)
+                                    .putBoolean("register", register).putBoolean("remember", true).apply()
+                            } else {
+                                prefs.edit().clear().apply()
+                            }
+                            session.connect(jid, password, hostName, port.toIntOrNull() ?: 5222, register)
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -485,6 +577,30 @@ fun MessagingScreen(host: GuestHost) {
                     fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                 )
+            }
+            if (session.contacts.isNotEmpty()) {
+                Text(
+                    "Contacts",
+                    color = Ios6.ink(dark),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                )
+                Column(Modifier.padding(horizontal = 12.dp)) {
+                    session.contacts.forEach { c ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { peer = c.jid }.padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ContactAvatar(c.avatar, 36.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Column {
+                                Text(c.name, color = Ios6.ink(dark))
+                                Text(c.jid, color = Ios6.inkSecondary(dark), fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
             }
             LazyColumn(
                 Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp),

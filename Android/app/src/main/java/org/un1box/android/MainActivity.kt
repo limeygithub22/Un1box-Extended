@@ -17,6 +17,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -463,7 +465,10 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
                     // The guest layout stays composed under full-page overlays so its Surface and lease survive them.
                     if (base == Screen.FULLSCREEN) FullscreenScreen(this@MainActivity, guestSurface) else HomeScreen(this@MainActivity, guestSurface)
                     // Pages rise into place rather than appearing: the guest keeps running behind them.
-                    AnimatedContent(overlay, Modifier.fillMaxSize(), transitionSpec = {
+                    AnimatedContent(overlay, Modifier.fillMaxSize().clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { }, transitionSpec = {
                         (fadeIn(tween(190)) + slideInVertically(tween(190)) { it / 28 }) togetherWith fadeOut(tween(120))
                     }, label = "page") { page ->
                     when (page) {

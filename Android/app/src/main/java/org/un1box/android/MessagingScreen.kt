@@ -711,7 +711,7 @@ fun MessagingScreen(host: GuestHost) {
                         Text(chatId, color = Ios6.ink(dark), fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         Ios6BarButton(label = "Close", onClick = { selectedChat = null })
                     }
-                    val msgs = session.messages.filter { it.chatId == chatId || it.chatId.isEmpty() && (it.from == chatId || it.from == session.connectedJid) }
+                    val msgs = session.messages.filter { it.chatId == chatId }
                     LazyColumn(
                         Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp),
                         state = listState

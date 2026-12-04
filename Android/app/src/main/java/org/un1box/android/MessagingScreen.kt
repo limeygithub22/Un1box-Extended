@@ -51,9 +51,72 @@ import org.jxmpp.jid.EntityBareJid
 import org.jxmpp.jid.impl.JidCreate
 import org.jxmpp.jid.parts.Resourcepart
 import org.jxmpp.jid.parts.Localpart
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 data class XmppChatMessage(val from: String, val body: String, val outgoing: Boolean)
 data class XmppContact(val jid: String, val name: String, val avatar: ByteArray? = null)
+
+/**
+ * Encrypts/decrypts the remembered XMPP password using a key that never leaves the
+ * Android Keystore (AES-256, GCM). Only the ciphertext (IV + ciphertext) is stored
+ * in SharedPreferences, so the plaintext password is never persisted on disk.
+ */
+object XmppCrypto {
+    private const val KEY_ALIAS = "xmpp_remembered_password"
+    private const val KEYSTORE = "AndroidKeyStore"
+    private const val TRANSFORMATION = "AES/GCM/NoPadding"
+    private const val IV_LENGTH = 12
+
+    private fun getOrCreateKey(): SecretKey {
+        val ks = KeyStore.getInstance(KEYSTORE).apply { load(null) }
+        ks.getKey(KEY_ALIAS, null)?.let { return it as SecretKey }
+        val kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
+        kg.init(
+            KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .setUserAuthenticationRequired(false)
+                .build()
+        )
+        return kg.generateKey()
+    }
+
+    fun encrypt(plain: String): String {
+        if (plain.isEmpty()) return ""
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val iv = cipher.iv
+        val ct = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
+        val combined = ByteArray(iv.size + ct.size)
+        System.arraycopy(iv, 0, combined, 0, iv.size)
+        System.arraycopy(ct, 0, combined, iv.size, ct.size)
+        return Base64.encodeToString(combined, Base64.NO_WRAP)
+    }
+
+    fun decrypt(blob: String): String? {
+        if (blob.isEmpty()) return ""
+        return runCatching {
+            val combined = Base64.decode(blob, Base64.NO_WRAP)
+            if (combined.size <= IV_LENGTH) return@runCatching null
+            val iv = combined.copyOfRange(0, IV_LENGTH)
+            val ct = combined.copyOfRange(IV_LENGTH, combined.size)
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
+            String(cipher.doFinal(ct), Charsets.UTF_8)
+        }.getOrNull()
+    }
+}
 
 class XmppSession(private val context: Context) {
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -433,7 +496,18 @@ fun MessagingScreen(host: GuestHost) {
     LaunchedEffect(Unit) {
         val prefs = context.getSharedPreferences("xmpp", Context.MODE_PRIVATE)
         val savedJid = prefs.getString("jid", "") ?: ""
-        val savedPassword = prefs.getString("password", "") ?: ""
+        val savedPasswordEnc = prefs.getString("password_enc", "") ?: ""
+        val savedPasswordPlain = prefs.getString("password", "") ?: ""
+        val savedPassword = when {
+            savedPasswordEnc.isNotEmpty() -> XmppCrypto.decrypt(savedPasswordEnc) ?: ""
+            savedPasswordPlain.isNotEmpty() -> {
+                // Migrate any legacy plaintext password to encrypted storage.
+                val enc = XmppCrypto.encrypt(savedPasswordPlain)
+                prefs.edit().putString("password_enc", enc).remove("password").apply()
+                savedPasswordPlain
+            }
+            else -> ""
+        }
         val savedHost = prefs.getString("host", "") ?: ""
         val savedPort = prefs.getString("port", "5222") ?: "5222"
         val savedRegister = prefs.getBoolean("register", false)
@@ -519,8 +593,9 @@ fun MessagingScreen(host: GuestHost) {
                         ) {
                             val prefs = context.getSharedPreferences("xmpp", Context.MODE_PRIVATE)
                             if (rememberLogin) {
+                                val enc = XmppCrypto.encrypt(password)
                                 prefs.edit()
-                                    .putString("jid", jid).putString("password", password)
+                                    .putString("jid", jid).putString("password_enc", enc).remove("password")
                                     .putString("host", hostName).putString("port", port)
                                     .putBoolean("register", register).putBoolean("remember", true).apply()
                             } else {

@@ -237,6 +237,9 @@ class XmppSession(private val context: Context) {
             try {
                 val conn = connection ?: throw IllegalStateException("Not connected")
                 val roster = org.jivesoftware.smack.roster.Roster.getInstanceFor(conn)
+                if (!roster.isLoaded()) {
+                    roster.reloadAndWait()
+                }
                 val bare = JidCreate.bareFrom(target)
                 roster.preApproveAndCreateEntry(bare, target, null)
                 mainHandler.post { error = "Contact added: $target" }
@@ -268,7 +271,8 @@ class XmppSession(private val context: Context) {
                 val listener = MessageListener { msg ->
                     val body = msg.body ?: return@MessageListener
                     val from = msg.from?.toString() ?: room
-                    if (from.endsWith("/$nick")) return@MessageListener
+                    val senderNick = from.substringAfterLast('/', missingDelimiterValue = "")
+                    if (senderNick == nick) return@MessageListener
                     mainHandler.post { messages.add(XmppChatMessage(from, body, false)) }
                 }
                 mucMessageListener = listener

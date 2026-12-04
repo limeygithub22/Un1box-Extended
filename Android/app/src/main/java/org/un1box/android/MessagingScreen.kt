@@ -40,6 +40,7 @@ import org.jivesoftware.smack.tcp.XMPPTCPConnectionConfiguration
 import org.jivesoftware.smackx.iqregister.AccountManager
 import org.jivesoftware.smackx.muc.MultiUserChat
 import org.jivesoftware.smackx.muc.MultiUserChatManager
+import org.jivesoftware.smack.roster.Roster
 import org.jxmpp.jid.EntityBareJid
 import org.jxmpp.jid.impl.JidCreate
 import org.jxmpp.jid.parts.Resourcepart
@@ -55,6 +56,7 @@ class XmppSession(private val context: Context) {
     private var mucRoom: String = ""
     private var mucNick: String = ""
     private var mucMessageListener: MessageListener? = null
+    var joinedRoom by mutableStateOf("")
 
     // Saved for reconnect.
     private var savedJid: String = ""
@@ -86,6 +88,7 @@ class XmppSession(private val context: Context) {
             runCatching { muc?.leave() }
             muc = null; mucRoom = ""; mucNick = ""; mucMessageListener = null
             mainHandler.post {
+                joinedRoom = ""
                 if (!manualDisconnect && status == "connected") {
                     status = "reconnecting"
                     scheduleReconnect()
@@ -99,6 +102,7 @@ class XmppSession(private val context: Context) {
             runCatching { muc?.leave() }
             muc = null; mucRoom = ""; mucNick = ""; mucMessageListener = null
             mainHandler.post {
+                joinedRoom = ""
                 error = e.message ?: "Connection lost"
                 if (!manualDisconnect) {
                     status = "reconnecting"
@@ -154,6 +158,8 @@ class XmppSession(private val context: Context) {
                 val cm = ChatManager.getInstanceFor(conn)
                 chatManager = cm
                 cm.addIncomingListener(incomingListener)
+                // Auto-accept incoming subscription requests so contacts can see presence.
+                runCatching { Roster.getInstanceFor(conn).subscriptionMode = Roster.SubscriptionMode.accept_all }
                 connectedJid = conn.user?.toString() ?: jid
                 reconnectAttempts = 0
                 mainHandler.post { status = "connected"; error = "" }
@@ -272,13 +278,24 @@ class XmppSession(private val context: Context) {
                     throw IllegalStateException("Could not attach room message listener")
                 }
                 chat.join(Resourcepart.from(nick))
-                mainHandler.post { error = "Joined $room as $nick" }
+                mainHandler.post { joinedRoom = room; error = "Joined $room as $nick" }
             } catch (e: Exception) {
                 runCatching { mucMessageListener?.let { muc?.removeMessageListener(it) } }
                 runCatching { muc?.leave() }
                 muc = null; mucRoom = ""; mucNick = ""; mucMessageListener = null
-                mainHandler.post { error = "Join room failed: ${e.message ?: e.javaClass.simpleName}" }
+                mainHandler.post { joinedRoom = ""; error = "Join room failed: ${e.message ?: e.javaClass.simpleName}" }
             }
+        }.start()
+    }
+
+    fun leaveRoom() {
+        if (muc == null) { error = "Not in a room"; return }
+        Thread {
+            val left = mucRoom
+            runCatching { mucMessageListener?.let { muc?.removeMessageListener(it) } }
+            runCatching { muc?.leave() }
+            muc = null; mucRoom = ""; mucNick = ""; mucMessageListener = null
+            mainHandler.post { joinedRoom = ""; error = "Left $left" }
         }.start()
     }
 
@@ -288,9 +305,10 @@ class XmppSession(private val context: Context) {
             runCatching { mucMessageListener?.let { muc?.removeMessageListener(it) } }
             runCatching { muc?.leave() }
             muc = null; mucRoom = ""; mucNick = ""; mucMessageListener = null
+            runCatching { chatManager?.removeIncomingListener(incomingListener) }
             runCatching { connection?.disconnect() }
             connection = null; chatManager = null
-            mainHandler.post { status = "disconnected"; connectedJid = ""; error = "" }
+            mainHandler.post { joinedRoom = ""; status = "disconnected"; connectedJid = ""; error = "" }
         }.start()
     }
 }
@@ -451,6 +469,17 @@ fun MessagingScreen(host: GuestHost) {
             ) {
                 Ios6BarButton(label = "Add contact", onClick = { session.addContact(peer) })
                 Ios6BarButton(label = "Join group", onClick = { session.joinRoom(peer) })
+                if (session.joinedRoom.isNotEmpty()) {
+                    Ios6BarButton(label = "Leave room", onClick = { session.leaveRoom() })
+                }
+            }
+            if (session.joinedRoom.isNotEmpty()) {
+                Text(
+                    "In room: ${session.joinedRoom}",
+                    color = Ios6.inkSecondary(dark),
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+                )
             }
             LazyColumn(
                 Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp),

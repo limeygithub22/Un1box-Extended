@@ -33,12 +33,16 @@ import org.jivesoftware.smack.ConnectionListener
 import org.jivesoftware.smack.XMPPConnection
 import org.jivesoftware.smack.chat2.Chat
 import org.jivesoftware.smack.chat2.ChatManager
+import org.jivesoftware.smack.MessageListener
 import org.jivesoftware.smack.chat2.IncomingChatMessageListener
 import org.jivesoftware.smack.tcp.XMPPTCPConnection
 import org.jivesoftware.smack.tcp.XMPPTCPConnectionConfiguration
 import org.jivesoftware.smackx.iqregister.AccountManager
+import org.jivesoftware.smackx.muc.MultiUserChat
+import org.jivesoftware.smackx.muc.MultiUserChatManager
 import org.jxmpp.jid.EntityBareJid
 import org.jxmpp.jid.impl.JidCreate
+import org.jxmpp.jid.parts.Resourcepart
 import org.jxmpp.jid.parts.Localpart
 
 data class XmppChatMessage(val from: String, val body: String, val outgoing: Boolean)
@@ -47,6 +51,9 @@ class XmppSession(private val context: Context) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var connection: AbstractXMPPConnection? = null
     private var chatManager: ChatManager? = null
+    private var muc: MultiUserChat? = null
+    private var mucRoom: String = ""
+    private var mucNick: String = ""
 
     // Saved for reconnect.
     private var savedJid: String = ""
@@ -192,10 +199,14 @@ class XmppSession(private val context: Context) {
         Thread {
             try {
                 val conn = connection ?: throw IllegalStateException("Not connected")
-                val cm = chatManager ?: ChatManager.getInstanceFor(conn)
-                val jid = JidCreate.entityBareFrom(target) as EntityBareJid
-                val chat = cm.chatWith(jid)
-                chat.send(text)
+                if (muc != null && target == mucRoom) {
+                    muc?.sendMessage(text)
+                } else {
+                    val cm = chatManager ?: ChatManager.getInstanceFor(conn)
+                    val jid = JidCreate.entityBareFrom(target) as EntityBareJid
+                    val chat = cm.chatWith(jid)
+                    chat.send(text)
+                }
                 mainHandler.post { messages.add(XmppChatMessage(connectedJid, text, true)) }
             } catch (e: Exception) {
                 mainHandler.post { error = "Send failed: ${e.message ?: e.javaClass.simpleName}" }
@@ -203,9 +214,58 @@ class XmppSession(private val context: Context) {
         }.start()
     }
 
+    fun addContact(jidStr: String) {
+        val target = jidStr.trim()
+        if (target.isEmpty()) { error = "Enter a JID first"; return }
+        if (status != "connected") { error = "Not connected"; return }
+        Thread {
+            try {
+                val conn = connection ?: throw IllegalStateException("Not connected")
+                val roster = org.jivesoftware.smack.roster.Roster.getInstanceFor(conn)
+                val bare = JidCreate.bareFrom(target)
+                roster.preApproveAndCreateEntry(bare, target, null)
+                mainHandler.post { error = "Contact added: $target" }
+            } catch (e: Exception) {
+                mainHandler.post { error = "Add contact failed: ${e.message ?: e.javaClass.simpleName}" }
+            }
+        }.start()
+    }
+
+    fun joinRoom(roomStr: String) {
+        val room = roomStr.trim()
+        if (room.isEmpty()) { error = "Enter a room JID first"; return }
+        if (status != "connected") { error = "Not connected"; return }
+        Thread {
+            try {
+                val conn = connection ?: throw IllegalStateException("Not connected")
+                val manager = MultiUserChatManager.getInstanceFor(conn)
+                val roomJid = JidCreate.entityBareFrom(room) as org.jxmpp.jid.EntityBareJid
+                val chat = manager.getMultiUserChat(roomJid)
+                val nick = connectedJid.substringBefore("@")
+                runCatching { muc?.leave() }
+                muc = chat
+                mucRoom = room
+                mucNick = nick
+                val listener = MessageListener { msg ->
+                    val body = msg.body ?: return@MessageListener
+                    val from = msg.from?.toString() ?: room
+                    if (from.endsWith("/$nick")) return@MessageListener
+                    mainHandler.post { messages.add(XmppChatMessage(from, body, false)) }
+                }
+                chat.addMessageListener(listener)
+                chat.join(Resourcepart.from(nick))
+                mainHandler.post { error = "Joined $room as $nick" }
+            } catch (e: Exception) {
+                mainHandler.post { error = "Join room failed: ${e.message ?: e.javaClass.simpleName}" }
+            }
+        }.start()
+    }
+
     fun disconnect() {
         manualDisconnect = true
         Thread {
+            runCatching { muc?.leave() }
+            muc = null; mucRoom = ""; mucNick = ""
             runCatching { connection?.disconnect() }
             connection = null; chatManager = null
             mainHandler.post { status = "disconnected"; connectedJid = ""; error = "" }
@@ -362,6 +422,13 @@ fun MessagingScreen(host: GuestHost) {
                     placeholder = { Text("user@server") },
                     singleLine = true, modifier = Modifier.fillMaxWidth()
                 )
+            }
+            Row(
+                Modifier.padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Ios6BarButton(label = "Add contact", onClick = { session.addContact(peer) })
+                Ios6BarButton(label = "Join group", onClick = { session.joinRoom(peer) })
             }
             LazyColumn(
                 Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp),

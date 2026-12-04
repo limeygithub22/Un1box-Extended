@@ -54,6 +54,7 @@ class XmppSession(private val context: Context) {
     private var muc: MultiUserChat? = null
     private var mucRoom: String = ""
     private var mucNick: String = ""
+    private var mucMessageListener: MessageListener? = null
 
     // Saved for reconnect.
     private var savedJid: String = ""
@@ -81,6 +82,9 @@ class XmppSession(private val context: Context) {
         override fun connected(connection: XMPPConnection) {}
         override fun authenticated(connection: XMPPConnection, resumed: Boolean) {}
         override fun connectionClosed() {
+            runCatching { mucMessageListener?.let { muc?.removeMessageListener(it) } }
+            runCatching { muc?.leave() }
+            muc = null; mucRoom = ""; mucNick = ""; mucMessageListener = null
             mainHandler.post {
                 if (!manualDisconnect && status == "connected") {
                     status = "reconnecting"
@@ -91,6 +95,9 @@ class XmppSession(private val context: Context) {
             }
         }
         override fun connectionClosedOnError(e: Exception) {
+            runCatching { mucMessageListener?.let { muc?.removeMessageListener(it) } }
+            runCatching { muc?.leave() }
+            muc = null; mucRoom = ""; mucNick = ""; mucMessageListener = null
             mainHandler.post {
                 error = e.message ?: "Connection lost"
                 if (!manualDisconnect) {
@@ -217,6 +224,7 @@ class XmppSession(private val context: Context) {
     fun addContact(jidStr: String) {
         val target = jidStr.trim()
         if (target.isEmpty()) { error = "Enter a JID first"; return }
+        if (!target.contains("@")) { error = "JID must look like user@server"; return }
         if (status != "connected") { error = "Not connected"; return }
         Thread {
             try {
@@ -234,14 +242,18 @@ class XmppSession(private val context: Context) {
     fun joinRoom(roomStr: String) {
         val room = roomStr.trim()
         if (room.isEmpty()) { error = "Enter a room JID first"; return }
+        if (!room.contains("@")) { error = "Room JID must look like room@conference.server"; return }
         if (status != "connected") { error = "Not connected"; return }
+        val nick = connectedJid.substringBefore("@").trim()
+        if (nick.isEmpty()) { error = "Cannot derive a nickname from your JID"; return }
         Thread {
             try {
                 val conn = connection ?: throw IllegalStateException("Not connected")
                 val manager = MultiUserChatManager.getInstanceFor(conn)
                 val roomJid = JidCreate.entityBareFrom(room) as org.jxmpp.jid.EntityBareJid
                 val chat = manager.getMultiUserChat(roomJid)
-                val nick = connectedJid.substringBefore("@")
+                // Clean up any previous room listener before switching rooms.
+                mucMessageListener?.let { old -> runCatching { muc?.removeMessageListener(old) } }
                 runCatching { muc?.leave() }
                 muc = chat
                 mucRoom = room
@@ -252,10 +264,19 @@ class XmppSession(private val context: Context) {
                     if (from.endsWith("/$nick")) return@MessageListener
                     mainHandler.post { messages.add(XmppChatMessage(from, body, false)) }
                 }
-                chat.addMessageListener(listener)
+                mucMessageListener = listener
+                if (!chat.addMessageListener(listener)) {
+                    // Listener registration failed; do not leave stale state behind.
+                    mucMessageListener = null
+                    muc = null; mucRoom = ""; mucNick = ""
+                    throw IllegalStateException("Could not attach room message listener")
+                }
                 chat.join(Resourcepart.from(nick))
                 mainHandler.post { error = "Joined $room as $nick" }
             } catch (e: Exception) {
+                runCatching { mucMessageListener?.let { muc?.removeMessageListener(it) } }
+                runCatching { muc?.leave() }
+                muc = null; mucRoom = ""; mucNick = ""; mucMessageListener = null
                 mainHandler.post { error = "Join room failed: ${e.message ?: e.javaClass.simpleName}" }
             }
         }.start()
@@ -264,8 +285,9 @@ class XmppSession(private val context: Context) {
     fun disconnect() {
         manualDisconnect = true
         Thread {
+            runCatching { mucMessageListener?.let { muc?.removeMessageListener(it) } }
             runCatching { muc?.leave() }
-            muc = null; mucRoom = ""; mucNick = ""
+            muc = null; mucRoom = ""; mucNick = ""; mucMessageListener = null
             runCatching { connection?.disconnect() }
             connection = null; chatManager = null
             mainHandler.post { status = "disconnected"; connectedJid = ""; error = "" }

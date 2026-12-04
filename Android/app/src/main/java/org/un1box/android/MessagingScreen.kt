@@ -60,7 +60,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-data class XmppChatMessage(val from: String, val body: String, val outgoing: Boolean)
+data class XmppChatMessage(val from: String, val body: String, val outgoing: Boolean, val chatId: String = "")
 data class XmppContact(val jid: String, val name: String, val avatar: ByteArray? = null)
 
 /**
@@ -147,7 +147,7 @@ class XmppSession(private val context: Context) {
     private val incomingListener = IncomingChatMessageListener { from, message, _ ->
         val body = message.body ?: return@IncomingChatMessageListener
         mainHandler.post {
-            messages.add(XmppChatMessage(from.toString(), body, false))
+            messages.add(XmppChatMessage(from.toString(), body, false, from.toString()))
         }
     }
 
@@ -293,7 +293,7 @@ class XmppSession(private val context: Context) {
                     val chat = cm.chatWith(jid)
                     chat.send(text)
                 }
-                mainHandler.post { messages.add(XmppChatMessage(connectedJid, text, true)) }
+                mainHandler.post { messages.add(XmppChatMessage(connectedJid, text, true, target)) }
             } catch (e: Exception) {
                 mainHandler.post { error = "Send failed: ${e.message ?: e.javaClass.simpleName}" }
             }
@@ -346,7 +346,7 @@ class XmppSession(private val context: Context) {
                     val from = msg.from?.toString() ?: room
                     val senderNick = from.substringAfterLast('/', missingDelimiterValue = "")
                     if (senderNick == nick) return@MessageListener
-                    mainHandler.post { messages.add(XmppChatMessage(from, body, false)) }
+                    mainHandler.post { messages.add(XmppChatMessage(from, body, false, room)) }
                 }
                 mucMessageListener = listener
                 if (!chat.addMessageListener(listener)) {
@@ -493,6 +493,8 @@ fun MessagingScreen(host: GuestHost) {
     var autoTried by remember { mutableStateOf(false) }
     var peer by remember { mutableStateOf("") }
     var input by remember { mutableStateOf("") }
+    var selectedChat by remember { mutableStateOf<String?>(null) }
+    var chatInput by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
         val prefs = context.getSharedPreferences("xmpp", Context.MODE_PRIVATE)
         val savedJid = prefs.getString("jid", "") ?: ""
@@ -639,6 +641,7 @@ fun MessagingScreen(host: GuestHost) {
                 Modifier.padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                Ios6BarButton(label = "Chat", onClick = { if (peer.isNotBlank()) selectedChat = peer.trim() })
                 Ios6BarButton(label = "Add contact", onClick = { session.addContact(peer) })
                 Ios6BarButton(label = "Join group", onClick = { session.joinRoom(peer) })
                 if (session.joinedRoom.isNotEmpty()) {
@@ -646,16 +649,19 @@ fun MessagingScreen(host: GuestHost) {
                 }
             }
             if (session.joinedRoom.isNotEmpty()) {
-                Text(
-                    "In room: ${session.joinedRoom}",
-                    color = Ios6.inkSecondary(dark),
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
-                )
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { selectedChat = session.joinedRoom }
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Room: ${session.joinedRoom}", color = Ios6.ink(dark), fontWeight = FontWeight.Bold)
+                }
             }
             if (session.contacts.isNotEmpty()) {
                 Text(
-                    "Contacts",
+                    "Contacts (tap to chat)",
                     color = Ios6.ink(dark),
                     fontWeight = FontWeight.Bold,
                     fontSize = 14.sp,
@@ -664,7 +670,10 @@ fun MessagingScreen(host: GuestHost) {
                 Column(Modifier.padding(horizontal = 12.dp)) {
                     session.contacts.forEach { c ->
                         Row(
-                            Modifier.fillMaxWidth().clickable { peer = c.jid }.padding(vertical = 4.dp),
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable { selectedChat = c.jid; peer = c.jid }
+                                .padding(vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             ContactAvatar(c.avatar, 36.dp)
@@ -677,30 +686,61 @@ fun MessagingScreen(host: GuestHost) {
                     }
                 }
             }
-            LazyColumn(
-                Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp),
-                state = listState
-            ) {
-                items(session.messages) { m ->
-                    ChatBubble(m, dark)
-                }
-            }
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Ios6.GrayButtonTop, Ios6.GrayButtonBottom)))
-                    .padding(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedTextField(
-                    value = input, onValueChange = { input = it },
-                    placeholder = { Text("Message") },
-                    singleLine = true, modifier = Modifier.weight(1f)
-                )
-                Ios6BarButton(label = "Send", onClick = { session.send(peer, input); input = "" })
-            }
             if (session.error.isNotEmpty()) {
                 Text(session.error, color = Ios6.DestructiveMid, fontSize = 14.sp, modifier = Modifier.padding(8.dp))
+            }
+        }
+    }
+    if (selectedChat != null) {
+        val chatId = selectedChat!!
+        androidx.compose.ui.window.Dialog(onDismissRequest = { selectedChat = null }) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = Ios6.cell(dark),
+                modifier = Modifier.fillMaxWidth().fillMaxHeight(0.85f)
+            ) {
+                Column(Modifier.fillMaxSize()) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(Brush.verticalGradient(listOf(Ios6.GrayButtonTop, Ios6.GrayButtonBottom)))
+                            .padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(chatId, color = Ios6.ink(dark), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Ios6BarButton(label = "Close", onClick = { selectedChat = null })
+                    }
+                    val msgs = session.messages.filter { it.chatId == chatId || it.chatId.isEmpty() && (it.from == chatId || it.from == session.connectedJid) }
+                    LazyColumn(
+                        Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp),
+                        state = listState
+                    ) {
+                        items(msgs) { m ->
+                            ChatBubble(m, dark)
+                        }
+                    }
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(Brush.verticalGradient(listOf(Ios6.GrayButtonTop, Ios6.GrayButtonBottom)))
+                            .padding(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = chatInput, onValueChange = { chatInput = it },
+                            placeholder = { Text("Message") },
+                            singleLine = true, modifier = Modifier.weight(1f)
+                        )
+                        Ios6BarButton(label = "Send", onClick = {
+                            session.send(chatId, chatInput)
+                            chatInput = ""
+                        })
+                    }
+                    if (session.error.isNotEmpty()) {
+                        Text(session.error, color = Ios6.DestructiveMid, fontSize = 14.sp, modifier = Modifier.padding(8.dp))
+                    }
+                }
             }
         }
     }

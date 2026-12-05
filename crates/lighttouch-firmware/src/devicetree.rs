@@ -272,6 +272,25 @@ impl DeviceTree {
         self.reparse()
     }
 
+    /// Removes a node and its whole subtree; the blob shrinks, so lay memory out after the last removal.
+    pub fn remove_node(&mut self, path: &str) -> Result<()> {
+        if path.is_empty() {
+            return Err(crate::unsupported!("DeviceTree: cannot remove the root"));
+        }
+        let node = *self.nodes.get(path).ok_or_else(|| crate::unsupported!("DeviceTree: no node {path}"))?;
+        let end = *self.ends.get(path).ok_or_else(|| crate::unsupported!("DeviceTree: no node {path}"))?;
+        let parent = path.rsplit_once('/').map(|(p, _)| p).unwrap_or("");
+        let parent_start = self
+            .nodes
+            .get(parent)
+            .ok_or_else(|| crate::unsupported!("DeviceTree: no node {parent}"))?
+            .start;
+        self.data.drain(node.start..end);
+        let n = u32le(&self.data, parent_start + 4).saturating_sub(1);
+        self.data[parent_start + 4..parent_start + 8].copy_from_slice(&n.to_le_bytes());
+        self.reparse()
+    }
+
     pub fn rename(&mut self, path: &str, old: &str, new: &str) -> Result<()> {
         let s = self
             .props
@@ -282,6 +301,7 @@ impl DeviceTree {
         self.props.entry(path.to_string()).or_default().insert(new.to_string(), s);
         Ok(())
     }
+
 
     fn reparse(&mut self) -> Result<()> {
         self.props.clear();
@@ -396,5 +416,11 @@ pub(crate) mod tests {
         dt.add_node("chosen", "child", &[("compatible", Value::Str("x".into()))]).unwrap();
         assert_eq!(dt.value("chosen/child", "compatible").unwrap(), b"x\0");
         assert!(dt.contains("chosen/memory-map"));
+        let before = dt.data().len();
+        dt.remove_node("chosen/child").unwrap();
+        assert!(!dt.contains("chosen/child"));
+        assert!(dt.data().len() < before);
+        assert!(dt.remove_node("chosen/child").is_err());
+        assert!(dt.remove_node("").is_err());
     }
 }

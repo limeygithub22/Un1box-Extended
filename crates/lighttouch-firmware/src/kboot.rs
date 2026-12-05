@@ -732,14 +732,16 @@ fn fill_dt(dt: &mut DeviceTree, memory_map: &[(String, u32, u32)], identity: &Un
     if dt.contains("arm-io/aic") && !dt.has("arm-io/aic", "InterruptControllerName") {
         dt.add("arm-io/aic", "InterruptControllerName", b"IOInterruptController0000000E\0")?;
     }
-    // IOMobileFramebuffer resolves its mapper from iommu-parent (not dma-parent). clcd and
-    // rgbout have no mapper in the stock DT, so fMapper stays null and boot stops at AppleRGBOUT.
-    // Point them at the existing mapper-scaler without touching dma-parent (cdma, 0x14).
-    if dt.contains("arm-io/clcd") && !dt.has("arm-io/clcd", "iommu-parent") {
-        dt.add("arm-io/clcd", "iommu-parent", &[0u8, 0, 0, 0x4e])?;
-    }
-    if dt.contains("arm-io/rgbout") && !dt.has("arm-io/rgbout", "iommu-parent") {
-        dt.add("arm-io/rgbout", "iommu-parent", &[0u8, 0, 0, 0x4e])?;
+    // The A5 has a second Cortex-A9 and a separate AE2 coprocessor; the engine models one CPU
+    // and no AE2. XNU otherwise spins waiting for cpu1 to check in and panics when AE2's startup
+    // ping times out, so hide both before boot.
+    if board.is_a5() {
+        if dt.contains("cpus/cpu1") {
+            dt.remove_node("cpus/cpu1")?;
+        }
+        if dt.contains("arm-io/ae2") {
+            dt.set("arm-io/ae2", "compatible", Value::Str("none".into()))?;
+        }
     }
     if let Some(mv) = board.swi_vcores
         && dt.has("arm-io/i2c0/pmu", "swi-vcores")

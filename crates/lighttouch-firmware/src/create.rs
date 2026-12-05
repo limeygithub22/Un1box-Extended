@@ -167,7 +167,7 @@ pub fn board_for(o: &Options) -> Result<Box<dyn Board>> {
     let e = &o.entry;
     let recipe = e.recipe.as_ref().map(|r| r.name.as_str()).unwrap_or("none");
     match (e.board.as_str(), recipe) {
-        ("k48ap", "k48") | ("n81ap", "n81") | ("n90ap", "n90") | ("n88ap", "n88") | ("n18ap", "n18") => {
+        ("k48ap", "k48") | ("n81ap", "n81") | ("n90ap", "n90") | ("n94ap", "n94") | ("n88ap", "n88") | ("n18ap", "n18") => {
             Ok(Box::new(crate::k48_recipe::K48Board::new(o)?))
         }
         ("n45ap", "n45") | ("m68ap", "m68") => Ok(Box::new(crate::n45_recipe::N45Board::new(o)?)),

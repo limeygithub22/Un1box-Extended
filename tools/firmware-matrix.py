@@ -16,7 +16,10 @@ BOARDS = {
     "n18ap": ("iPod touch (3rd generation)", "n18", "armv7", None),
     "n81ap": ("iPod touch (4th generation)", "n81", "armv7", None),
     "n88ap": ("iPhone 3GS", "n88", "armv7", None),
+    "n42ap": ("iPhone 5", "n42", "armv7", None),
+    "n82ap": ("iPhone 3G", "n82", "armv6", None),
     "n90ap": ("iPhone 4", "n90", "armv7", None),
+    "n94ap": ("iPhone 4s", "n94", "armv7", None),
     "k48ap": ("iPad", "k48", "armv7", None),
 }
 REPRESENTATIVE_RELEASES = (

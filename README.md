@@ -42,6 +42,7 @@ Un1box is still early and things can change between versions.
 | iPhone 4 | 4.2.1, 4.3.5 | **Tested, slow** |
 | iPhone 4 | 6.1.3 | **Tested** |
 | iPad | 5.1.1 | **Tested** |
+| iPhone 4s | 5.0 to 9.3.6 | **Untested**: the A5 (S5L8940) board boots in the engine; not yet checked on Un1box. |
 | iPhone 5 | 10.3.4 | **Experimental**: works on Un1box, but runs much slower than the other devices for now; preparing it on a phone takes 20 to 40 minutes and needs about 10 GB free. |
 | iPod touch 1G, original iPhone | iPhone OS 1 | **Doesn't start yet**: they stop at a white screen after they are set up. Upstream's finding, rechecked 2026-11-01; not run on Un1box. |
 | Others in the [firmware catalog](Portable/firmware/firmware-catalog.json) | iPhone OS 1 to iOS 7 | Can be prepared and tried; not yet checked on Un1box. [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) records what has been run. |

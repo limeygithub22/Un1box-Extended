@@ -121,6 +121,7 @@ pub const PRODUCT_ORDER: &[&str] = &[
     "iPhone1,2",
     "iPhone2,1",
     "iPhone3,1",
+    "iPhone4,1",
     "iPhone5,2",
     "iPad1,1",
 ];
@@ -357,6 +358,7 @@ pub fn short_product_name(product_type: &str) -> &'static str {
         "iPhone1,2" => "iPhone 3G",
         "iPhone2,1" => "iPhone 3GS",
         "iPhone3,1" => "iPhone 4",
+        "iPhone4,1" => "iPhone 4s",
         "iPhone5,2" => "iPhone 5",
         "iPad1,1" => "iPad",
         _ => "iOS device",

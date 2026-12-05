@@ -128,7 +128,7 @@ impl K48Board {
     fn system_options(&self) -> system_edits::Options {
         let mut o = system_edits::Options::new(&self.recipe, &self.version);
         o.bluetooth = kboot::Board::for_board(self.board.name()).bluetooth_hci;
-        o.sms_in_imagent = matches!(self.board, Hardware::N88 | Hardware::N90) && crate::entry::release(&self.version).0 >= 6;
+        o.sms_in_imagent = matches!(self.board, Hardware::N88 | Hardware::N90 | Hardware::N94) && crate::entry::release(&self.version).0 >= 6;
         o
     }
     fn die_id(&self) -> String {
@@ -265,6 +265,7 @@ impl Board for K48Board {
         match self.board {
             Hardware::N81 => "ipod4",
             Hardware::N90 => "iphone4",
+            Hardware::N94 => "iphone4s",
             Hardware::N88 => "iphone3gs",
             Hardware::N18 => "ipod3",
             _ => "ipad1",

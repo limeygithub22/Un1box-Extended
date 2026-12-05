@@ -16,7 +16,7 @@ impl Target {
         let arch = match product_type {
             "iPod1,1" | "iPhone1,1" | "iPhone1,2" | "iPod2,1" => "armv6",
             // the iPhone 5's A6 is armv7s, which runs armv7 code
-            "iPod3,1" | "iPhone2,1" | "iPad1,1" | "iPod4,1" | "iPhone3,1" | "iPhone5,2" => "armv7",
+            "iPod3,1" | "iPhone2,1" | "iPad1,1" | "iPod4,1" | "iPhone3,1" | "iPhone4,1" | "iPhone5,2" => "armv7",
             _ => return None,
         };
         let family = if product_type.starts_with("iPad") { "2" } else { "1" };

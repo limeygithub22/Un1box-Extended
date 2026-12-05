@@ -16,8 +16,8 @@ ROOT = SCRIPT.parents[1]
 class FirmwareMatrixTests(unittest.TestCase):
     def test_real_catalog_preserves_upstream_uncertainty_and_sibling_dependencies(self):
         result = matrix.enumerate_catalog(ROOT / "Portable/firmware/firmware-catalog.json", all_catalog=True)
-        self.assertEqual(329, result["entry_count"])
-        self.assertEqual(8, len({r["board"] for r in result["entries"]}))
+        self.assertEqual(377, result["entry_count"])
+        self.assertEqual(11, len({r["board"] for r in result["entries"]}))
         self.assertEqual(22, sum(bool(r["sibling_entry"]) for r in result["entries"]))
         self.assertEqual(103, sum(r["source"]["kind"] == "rar" for r in result["entries"]))
         self.assertTrue(all(r["prepared"] == "not_assessed" for r in result["entries"]))
@@ -39,7 +39,7 @@ class FirmwareMatrixTests(unittest.TestCase):
     def test_stable_only_selection_is_exactly_six_available_builds(self):
         result = matrix.enumerate_catalog(ROOT / "Portable/firmware/firmware-catalog.json", stable_only=True)
         self.assertEqual("upstream_available_only", result["selection"])
-        self.assertEqual(329, result["catalog_entry_count"])
+        self.assertEqual(377, result["catalog_entry_count"])
         self.assertEqual(6, result["entry_count"])
         self.assertEqual({"n72ap-5G77a", "n72ap-5H11a", "n72ap-7E18", "k48ap-7B367", "k48ap-7B500", "k48ap-8C148"},
                          {e["id"] for e in result["entries"]})

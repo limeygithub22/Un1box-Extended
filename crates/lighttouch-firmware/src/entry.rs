@@ -30,6 +30,7 @@ pub struct Entry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub media: Option<Vec<String>>,
     pub source: Source,
+    #[serde(default)]
     pub keys: BTreeMap<String, Key>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recipe: Option<Recipe>,

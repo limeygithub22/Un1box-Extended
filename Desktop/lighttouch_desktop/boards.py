@@ -15,6 +15,7 @@ BOARDS = {
     "k48ap": ("iPad", "a4"),
     "n81ap": ("iPod touch (4th generation)", "a4"),
     "n90ap": ("iPhone 4", "a4"),
+    "n94ap": ("iPhone 4s", "a5"),
 }
 
 # The boot ROM each SecureROM family starts from, and its SHA-256.
@@ -42,7 +43,7 @@ def bootrom(board):
 
 
 def default_strategy(board):
-    return "kboot" if BOARDS[board][1] == "a4" else "iboot"
+    return "kboot" if BOARDS[board][1] in ("a4", "a5") else "iboot"
 
 
 def boot_outputs(board, strategy):
@@ -55,6 +56,7 @@ def boot_outputs(board, strategy):
         ("s5l8720", "iboot"): [iboot, nor, gid],
         ("s5l8720", "bootrom"): [nor, gid],
         ("a4", "kboot"): [kboot],  # and nor.bin when the device has one
+        ("a5", "kboot"): [kboot],
     }
     if board == "k48ap" and strategy == "iboot":
         return dict([iboot, nor, gid])

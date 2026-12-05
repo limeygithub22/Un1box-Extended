@@ -10,6 +10,7 @@ pub enum Soc {
     S5l8720,
     S5l8920,
     S5l8930,
+    S5l8940,
     S5l8950,
 }
 
@@ -24,6 +25,7 @@ pub enum Board {
     K48,
     N81,
     N90,
+    N94,
     N42,
     N82,
 }
@@ -39,6 +41,7 @@ impl Board {
             "k48ap" => Board::K48,
             "n81ap" => Board::N81,
             "n90ap" => Board::N90,
+            "n94ap" => Board::N94,
             "n42ap" => Board::N42,
             "n82ap" => Board::N82,
             _ => return None,
@@ -54,6 +57,7 @@ impl Board {
             Board::K48 => "k48ap",
             Board::N81 => "n81ap",
             Board::N90 => "n90ap",
+            Board::N94 => "n94ap",
             Board::N42 => "n42ap",
             Board::N82 => "n82ap",
         }
@@ -64,6 +68,7 @@ impl Board {
             Board::N72 => Soc::S5l8720,
             Board::N18 | Board::N88 => Soc::S5l8920,
             Board::K48 | Board::N81 | Board::N90 => Soc::S5l8930,
+            Board::N94 => Soc::S5l8940,
             Board::N42 => Soc::S5l8950,
         }
     }
@@ -77,6 +82,7 @@ impl Board {
             Board::K48 => "iPad1,1",
             Board::N81 => "iPod4,1",
             Board::N90 => "iPhone3,1",
+            Board::N94 => "iPhone4,1",
             Board::N42 => "iPhone5,2",
             Board::N82 => "iPhone1,2",
         }
@@ -91,16 +97,17 @@ impl Board {
             Board::K48 => "iPad",
             Board::N81 => "iPod touch (4th generation)",
             Board::N90 => "iPhone 4",
+            Board::N94 => "iPhone 4s",
             Board::N42 => "iPhone 5",
             Board::N82 => "iPhone 3G",
         }
     }
     pub fn is_phone(self) -> bool {
-        matches!(self, Board::M68 | Board::N82 | Board::N88 | Board::N90 | Board::N42)
+        matches!(self, Board::M68 | Board::N82 | Board::N88 | Board::N90 | Board::N94 | Board::N42)
     }
     /// The S5L8920/S5L8930 boards: prepared alike, booted by kboot (iBoot too on K48).
     pub fn is_kboot(self) -> bool {
-        matches!(self.soc(), Soc::S5l8920 | Soc::S5l8930 | Soc::S5l8950)
+        matches!(self.soc(), Soc::S5l8920 | Soc::S5l8930 | Soc::S5l8940 | Soc::S5l8950)
     }
     /// The guest packages' architecture.
     pub fn arch(self) -> &'static str {

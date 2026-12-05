@@ -18,7 +18,8 @@ public static class Boards
         ["n88ap"] = new("n88", true, false),
         ["k48ap"] = new("ipad1", false, true),
         ["n81ap"] = new("iPod-Touch-4G", false, true),
-        ["n90ap"] = new("iPhone-4", true, true)
+        ["n90ap"] = new("iPhone-4", true, true),
+        ["n94ap"] = new("iPhone-4s", true, true)
     };
 }
 

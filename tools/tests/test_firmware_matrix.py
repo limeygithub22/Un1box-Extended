@@ -31,7 +31,10 @@ class FirmwareMatrixTests(unittest.TestCase):
         self.assertEqual(1, rows["k48ap-8C5091e"]["prerelease_number"])
         self.assertEqual({"reference": None, "sha256": None, "lock_sha256": None, "status": "not_assessed"},
                          rows["n81ap-8C148"]["immutable_base"])
-        self.assertIn("nor.bin", rows["n81ap-8C148"]["boot"]["files_from_preparation"])
+        # nor.bin is the S5L8920's own (4.x data protection); the A4 boards including the
+        # iPod touch 4G never emit it from a kboot preparation.
+        self.assertIn("nor.bin", rows["n88ap-7A341"]["boot"]["files_from_preparation"])
+        self.assertNotIn("nor.bin", rows["n81ap-8C148"]["boot"]["files_from_preparation"])
         later_1g = [r for r in result["entries"] if r["board"] in ("m68ap", "n45ap") and not r["version"].startswith("1.")]
         self.assertTrue(later_1g)
         self.assertTrue(all(r["notes"] for r in later_1g))

@@ -295,6 +295,21 @@ impl Board {
         }
     }
 
+    /// iPhone 4s (S5L8940): the A5's 0x8000_0000 DRAM base, 512 MiB, 640x960, cellular.
+    pub fn n94() -> Board {
+        Board {
+            dram: 0x2000_0000,
+            physical_base: 0x8000_0000,
+            radio: true,
+            platform_name: "s5l8940x",
+            chip_id: 0x8940,
+            clocks: vec![24_000_000; 512],
+            dot_pitch: Some(326),
+            chip_revision: 0x01,
+            ..Board::base(640, 960, 0, 2, 0x04, "MD234")
+        }
+    }
+
     /// iPhone 5 (S5L8950): its own kernel, DT, memory map and native panel.
     pub fn n42() -> Board {
         Board {
@@ -337,6 +352,7 @@ impl Board {
         match board {
             "n81ap" => Board::n81(),
             "n90ap" => Board::n90(),
+            "n94ap" => Board::n94(),
             "n88ap" => Board::n88(),
             "n18ap" => Board::n18(),
             _ => Board::k48(),
@@ -352,6 +368,10 @@ impl Board {
         self.chip_id == 0x8950
     }
 
+    pub fn is_a5(&self) -> bool {
+        self.chip_id == 0x8940
+    }
+
     /// From the DT's compatible ("N81AP\0iPod4,1\0AppleARM" -> n81); K48 otherwise.
     pub fn of(dt: &DeviceTree) -> Board {
         let first = dt
@@ -361,6 +381,7 @@ impl Board {
         match first.as_str() {
             "N81AP" => Board::n81(),
             "N90AP" => Board::n90(),
+            "N94AP" => Board::n94(),
             "N88AP" => Board::n88(),
             "N18AP" => Board::n18(),
             "N42AP" => Board::n42(),
@@ -379,7 +400,7 @@ impl Board {
     /// iBoot puts the A4's PRAM at the top of its 512 MiB DRAM window whatever the DRAM (0x5fffc000 on the 256 MiB iPad
     /// too, where the window mirrors DRAM); the S5L8920's at the top of its DRAM.
     pub fn pram_pa(&self) -> u32 {
-        self.physical_base + if self.is_s5l8920() || self.is_a6() { self.dram } else { 0x2000_0000 } - PRAM_SIZE
+        self.physical_base + if self.is_s5l8920() || self.is_a5() || self.is_a6() { self.dram } else { 0x2000_0000 } - PRAM_SIZE
     }
 }
 
@@ -695,7 +716,8 @@ fn fill_dt(dt: &mut DeviceTree, memory_map: &[(String, u32, u32)], identity: &Un
         states.resize(16, 0);
         dt.set("arm-io/pmgr", "voltage-states1", Value::Bytes(states))?;
     }
-    if !board.is_s5l8920() && !board.is_a6() {
+    // The A4's bridge and OTG PHY values are for the S5L8930; the A5's DT reserves its own slots.
+    if !board.is_s5l8920() && !board.is_a6() && !board.is_a5() {
         let bridge = hex::decode(A4_BRIDGE_SETTINGS).unwrap_or_default();
         if dt.slot("arm-io/pmgr", "bridge-settings").is_some_and(|s| s.length >= bridge.len()) {
             dt.set("arm-io/pmgr", "bridge-settings", Value::Bytes(bridge))?;
@@ -703,6 +725,21 @@ fn fill_dt(dt: &mut DeviceTree, memory_map: &[(String, u32, u32)], identity: &Un
         if dt.has("arm-io/otgphyctrl", "phy-tuning-val") {
             dt.set("arm-io/otgphyctrl", "phy-tuning-val", Value::U32(A4_PHY_TUNING))?;
         }
+    }
+    // The AppleInterruptController registers under the name clients look up via
+    // IODTInterruptControllerName ("IOInterruptController%08X" from the phandle).
+    // The AIC node's phandle is 0x0e, so add the matching InterruptControllerName.
+    if dt.contains("arm-io/aic") && !dt.has("arm-io/aic", "InterruptControllerName") {
+        dt.add("arm-io/aic", "InterruptControllerName", b"IOInterruptController0000000E\0")?;
+    }
+    // IOMobileFramebuffer resolves its mapper from iommu-parent (not dma-parent). clcd and
+    // rgbout have no mapper in the stock DT, so fMapper stays null and boot stops at AppleRGBOUT.
+    // Point them at the existing mapper-scaler without touching dma-parent (cdma, 0x14).
+    if dt.contains("arm-io/clcd") && !dt.has("arm-io/clcd", "iommu-parent") {
+        dt.add("arm-io/clcd", "iommu-parent", &[0u8, 0, 0, 0x4e])?;
+    }
+    if dt.contains("arm-io/rgbout") && !dt.has("arm-io/rgbout", "iommu-parent") {
+        dt.add("arm-io/rgbout", "iommu-parent", &[0u8, 0, 0, 0x4e])?;
     }
     if let Some(mv) = board.swi_vcores
         && dt.has("arm-io/i2c0/pmu", "swi-vcores")

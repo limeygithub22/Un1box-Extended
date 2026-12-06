@@ -467,8 +467,10 @@ fn nor_graft() -> Vec<(&'static str, &'static str, Vec<(&'static str, Value)>)> 
 
 /// A NOR-less board: graft the NOR in. Either way take the NAND off boot duty (the N88 has its own NOR and the
 /// property too): the kernel keys off boot-from-nand's presence, not its value (IOFlashStorageDevice then hunts NAND
-/// boot blocks and the FTL never finds root); the editor cannot delete, so rename it.
-pub fn graft_nor(dt: &mut DeviceTree) -> Result<()> {
+/// boot blocks and the FTL never finds root); the editor cannot delete, so rename it. `nand_boot` keeps the property
+/// instead: the A5 (the 4S) boots from NAND, and IOFlashPartitionScheme needs it to publish the NAND's partitions for
+/// the FTL (its Filesystem partition) to attach to.
+pub fn graft_nor(dt: &mut DeviceTree, nand_boot: bool) -> Result<()> {
     if !dt.contains("arm-io/spi0") {
         return Ok(());
     }
@@ -478,7 +480,7 @@ pub fn graft_nor(dt: &mut DeviceTree) -> Result<()> {
         }
     }
     landing_map(dt)?;
-    if dt.has("arm-io/flash-controller0/disk", "boot-from-nand") {
+    if !nand_boot && dt.has("arm-io/flash-controller0/disk", "boot-from-nand") {
         dt.rename("arm-io/flash-controller0/disk", "boot-from-nand", "boot-from-nor")?;
     }
     Ok(())
@@ -802,13 +804,13 @@ fn fill_dt(dt: &mut DeviceTree, memory_map: &[(String, u32, u32)], identity: &Un
     }
     for node in NAND_NODES {
         let Some(props) = dt.props.get(node).cloned() else { continue };
-        let geometry: &[(&str, u32)] = if board.is_a6() { &A6_PPN } else { &NAND };
+        let geometry: &[(&str, u32)] = if board.is_a6() || board.is_a5() { &A6_PPN } else { &NAND };
         for (k, v) in geometry {
             if props.contains_key(*k) {
                 dt.set(node, k, Value::U32(*v))?;
             }
         }
-        if board.is_a6() && props.contains_key("device-readid") {
+        if (board.is_a6() || board.is_a5()) && props.contains_key("device-readid") {
             dt.set(node, "device-readid", Value::Bytes(vec![0x50, 0x50, 0x4e, 1, 5, 5, 0, 0]))?;
         }
     }
@@ -881,7 +883,7 @@ pub fn build_with_root(
     let physical_base = board.physical_base;
     let pa = |va: usize| (va as i64 - vbase as i64 + physical_base as i64) as u32;
     if !board.is_a6() {
-        graft_nor(&mut dt)?;
+        graft_nor(&mut dt, board.is_a5())?;
     }
     // Host nubs (EHCI, OHCI0) up at arbitrator start, next to device mode (qemu-ios docs/ipad1/usb-keyboard.md).
     if dt.contains("arm-io/usb-complex") {

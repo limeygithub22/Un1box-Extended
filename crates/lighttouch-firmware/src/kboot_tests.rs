@@ -126,6 +126,18 @@ fn flash_disk() -> Vec<u8> {
     node(&[("name", n("flash-controller0"))], &[node(&[("name", n("disk")), ("boot-from-nand", devicetree::le(&[1]))], &[])])
 }
 
+/// The 4S boots from NAND: its DT keeps boot-from-nand so IOFlashPartitionScheme publishes the
+/// NAND's partitions (and the FTL finds the Filesystem one).
+#[test]
+fn n94_keeps_nand_boot() {
+    let arm_io = [node(&[("name", n("spi0"))], &[]), flash_disk()];
+    let tree = add(&device_tree(&arm_io, &[]), "", "compatible", b"N94AP\0iPhone4,1\0AppleARM\0");
+    let img = build_default(&kernel(0x8000_0000), &tree, None);
+    let dt = built_dt(&img);
+    assert!(dt.has("arm-io/flash-controller0/disk", "boot-from-nand"));
+    assert!(!dt.has("arm-io/flash-controller0/disk", "boot-from-nor"));
+}
+
 /// N81: the board comes from the DT's compatible; its NOR is grafted in and boot-from-nand renamed away.
 #[test]
 fn n81_board() {

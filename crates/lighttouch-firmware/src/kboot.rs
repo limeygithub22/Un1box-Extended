@@ -889,6 +889,21 @@ pub fn build_with_root(
     if dt.contains("arm-io/usb-complex") {
         dt.add("arm-io/usb-complex", "hsic-enabled", &[])?;
     }
+    // The A5 (iPhone 4S) boots from NAND: IOFlashPartitionScheme keys off the "is-bfn-partitioned"
+    // property on the NAND node to publish the NAND's partitions (the root IOMedia). The IPSW DT
+    // reserves no slot for it, so append it before measuring the tree (dt_len).
+    if board.is_a5() {
+        for node in ["arm-io/flash-controller0", "arm-io/flash-controller0/disk"] {
+            if !dt.contains(node) {
+                continue;
+            }
+            if dt.has(node, "is-bfn-partitioned") {
+                dt.set(node, "is-bfn-partitioned", Value::U32(1))?;
+            } else {
+                dt.add(node, "is-bfn-partitioned", &devicetree::le(&[1]))?;
+            }
+        }
+    }
     let dt_len = dt.data().len();
     let mut top = page(end);
     let rd_va = top;

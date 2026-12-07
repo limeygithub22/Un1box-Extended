@@ -44064,6 +44064,52 @@
     "sha1": "254b52c3404c17b88a3c1f12a6b67426769e0aa6",
     "bytes": 835490060
    },
+   "keys": {
+    "AppleLogo": {
+     "file": "applelogo-640x960.s5l8940x.img3",
+     "iv": "2cdb712073b24159755415c93fb110f4",
+     "key": "19a23a4ba6e89d1c1610b74d758a3bd40e8c0dca065a7de8feb17cb419d750ea"
+    },
+    "DeviceTree": {
+     "file": "DeviceTree.n94ap.img3",
+     "iv": "79369b6cade94fda78614f83522c5735",
+     "key": "7b809ade8dbbd5865598f7047af87ea90469a77f137006c3954a549fb4bab083"
+    },
+    "iBEC": {
+     "file": "iBEC.n94ap.RELEASE.dfu",
+     "iv": "aa157c3b2535193287bca02e48cb602b",
+     "key": "7d0584f3d2e1e6a8f32de2614bc48263c1672dd8c52855664d2a86ee25b4b535"
+    },
+    "iBoot": {
+     "file": "iBoot.n94ap.RELEASE.img3",
+     "iv": "8b9dcb253351b4caa4a4e2eb3a866b2b",
+     "key": "11c1381279f6d14fa428afa6ecb05db2008dee42710fffccb7d1823f95c5712e"
+    },
+    "iBSS": {
+     "file": "iBSS.n94ap.RELEASE.dfu",
+     "iv": "9fd4bce1849332063e4dd345b2031ef0",
+     "key": "10c94f6633f7ed3806d79b1f1232bb8b7e1650b8702318281932dd25662966eb"
+    },
+    "KernelCache": {
+     "file": "kernelcache.release.n94",
+     "iv": "87920b1023053b1fdc45e50df3d001fc",
+     "key": "b0ac12f65eff43866bfe997b5758e3bcf76db1e2cf31a1c118cc01c8be8c041e"
+    },
+    "LLB": {
+     "file": "LLB.n94ap.RELEASE.img3",
+     "iv": "732f8776ee71621142ac64a044eb0c92",
+     "key": "3987eefb0bf8065809fc133a0003d5c5fc27dd3391dd56da4a406198cd4846d6"
+    },
+    "RestoreRamDisk": {
+     "file": "018-8012-343.dmg",
+     "iv": "c35bb5d204d20f4d2e7475c0fb8c111a",
+     "key": "6de13de0bb4d5a742bf3e50707edad9b9b6739c6e03986c760873070427d24c8"
+    },
+    "OS": {
+     "file": "038-2711-006.dmg",
+     "key": "d40e28ae28f41418e6e1586c4bb575731995e8f873d0b37efa9601f252982ef82961200d"
+    }
+   },
    "recipe": {
     "name": "n94",
     "version": 1,

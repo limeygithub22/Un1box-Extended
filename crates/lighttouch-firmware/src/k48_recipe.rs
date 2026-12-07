@@ -4,9 +4,10 @@
 //! (n18ap: as n88, the NOR grafted). Swift's K48/K48Recipe.swift.
 //!
 //! Boot files by strategy: `iboot` (k48ap's default) iBoot.bin (pattern-patched), nor.bin (packed, writable) and
-//! gid-blobs.bin; `kboot` kboot.bin and, for 4.x data protection, a blank nor.bin. Volumes: system_edits::build_k48.
-//! Store: k48nand. The keybag one-shot (4.x) and the seal (one clean halt) each boot once; a failure fails the
-//! preparation.
+//! gid-blobs.bin; `kboot` kboot.bin and, for 4.x data protection, a blank nor.bin. The n94 has no SPI NOR (its DT's
+//! spi0 is empty): its nvram and effaceable are the NAND's nvrm and plog pools, so it gets no nor.bin and the keybag's
+//! effaceable write is checked against the store. Volumes: system_edits::build_k48. Store: k48nand. The keybag one-shot
+//! (4.x) and the seal (one clean halt) each boot once; a failure fails the preparation.
 use crate::boot::{self, Board as Hardware, DeviceInfo, IPadBoot};
 use crate::create::{filled, Board, Context, Options};
 use crate::error::{Code, Error, Result};
@@ -122,8 +123,10 @@ impl K48Board {
         self.board.soc() == boot::Soc::S5l8920
     }
     /// A kboot device ships a writable NOR for 4.x data protection, and always on the N88, whose DT keeps its own NOR.
+    /// The N94 has no NOR at all: its nvram and effaceable storage are NAND pools, so it ships none and its keybag boot
+    /// writes the store.
     fn kboot_nor(&self) -> bool {
-        self.data_protection || self.s5l8920()
+        self.s5l8920() || (self.data_protection && self.board.has_spi_nor())
     }
     fn system_options(&self) -> system_edits::Options {
         let mut o = system_edits::Options::new(&self.recipe, &self.version);
@@ -251,6 +254,44 @@ pub fn ramdisk_with_helper(src: &Path, helper: &Path, work: &Path) -> Result<Pat
 
 fn read(path: &Path) -> Result<Vec<u8>> {
     std::fs::read(path).map_err(|e| crate::internal!("{}: {e}", path.display()))
+}
+
+/// What the keybag boot's persistent flash looked like before it ran: the NOR's 1 MiB image on the A4 boards, or the
+/// NAND store's files on the n94, whose board has no NOR.
+enum KeybagFlash {
+    Nor(Vec<u8>),
+    Nand(Vec<(String, u64, std::time::SystemTime)>),
+}
+
+impl KeybagFlash {
+    fn read(nor: &Option<PathBuf>, nand: &Path) -> Result<KeybagFlash> {
+        Ok(match nor {
+            Some(p) => KeybagFlash::Nor(read(p)?),
+            None => KeybagFlash::Nand(store_stamp(nand)?),
+        })
+    }
+
+    /// Whether the boot wrote it. The NOR compares byte for byte. The store has no single region to read back (this crate
+    /// has no page reader for the IOP's store), so any file whose length or modification time moved counts: it proves
+    /// less than the NOR's comparison, but a boot that never got as far as formatting the effaceable writes nothing.
+    fn written(&self, nor: &Option<PathBuf>, nand: &Path) -> Result<bool> {
+        Ok(match (self, nor) {
+            (KeybagFlash::Nor(before), Some(p)) => read(p)? != *before,
+            (KeybagFlash::Nand(before), _) => store_stamp(nand)? != *before,
+            (KeybagFlash::Nor(_), None) => false,
+        })
+    }
+}
+
+/// Each store file's length and modification time, from metadata only (the stores are gigabytes of sparse pages).
+fn store_stamp(dir: &Path) -> Result<Vec<(String, u64, std::time::SystemTime)>> {
+    let mut out = Vec::new();
+    for name in files::tree_files(dir)? {
+        let path = dir.join(&name);
+        let md = std::fs::metadata(&path).map_err(|e| crate::internal!("{}: {e}", path.display()))?;
+        out.push((name, md.len(), md.modified()?));
+    }
+    Ok(out)
 }
 
 fn file_record(c: &Context, name: &str) -> Result<Value> {
@@ -448,18 +489,23 @@ impl Board for K48Board {
     /// 4.x data protection: effaceable + system keybag from the IPSW's own Update ramdisk, booted once as md0 on the
     /// store + NOR with it_keybag as restored_external. One attempt: a panic fails the preparation.
     fn keybag(&mut self, c: &mut Context) -> Result<()> {
-        let nor = self.nor_path(c).ok_or_else(|| filled("the NOR"))?;
+        let nor = self.nor_path(c);
         if !self.iboot {
-            std::fs::write(&nor, vec![0xFFu8; 1 << 20])?; // iboot already built the packed NOR
+            if let Some(nor) = &nor {
+                std::fs::write(nor, vec![0xFFu8; 1 << 20])?; // iboot already built the packed NOR
+            }
         }
         let (source, name) = keybag_ramdisk(c)?;
         self.ramdisk = Some(name);
         let rd = ramdisk_with_helper(&source, &c.o.guest_tools.join(helpers::name("it_keybag", "armv7")), &c.work)?;
         let kboot = c.work.join("kboot-restore.bin");
         kboot::write(c.decrypted()?, &kboot, self.ident.as_ref().ok_or_else(|| filled("the identity"))?, kboot::DEFAULT_BOOT_ARGS, Some(&rd), None)?;
-        let before = read(&nor)?;
+        let before = KeybagFlash::read(&nor, &c.nand)?;
         let serial = c.work.join("keybag-1.log");
-        let boot = IPadBoot::Kernel { image: kboot.to_string_lossy().into_owned(), writable_nor: Some(nor.to_string_lossy().into_owned()) };
+        let boot = IPadBoot::Kernel {
+            image: kboot.to_string_lossy().into_owned(),
+            writable_nor: nor.as_ref().map(|p| p.to_string_lossy().into_owned()),
+        };
         let (r, text) = self.oneshot(c, boot, &serial, Some("panic("))?;
         for line in text.lines().filter(|l| l.contains("it_keybag:")) {
             c.log(line);
@@ -471,8 +517,13 @@ impl Board for K48Board {
                 .unwrap_or_else(|| if r.exited { "halted without the keybag" } else { "no halt" }.to_string());
             return Err(Error { code: Code::OneshotFailed, message: format!("keybag boot: {why}"), piece: None });
         }
-        if read(&nor)? == before {
-            return Err(Error { code: Code::OneshotFailed, message: "keybag boot: effaceable was not written to the NOR".into(), piece: None });
+        if !before.written(&nor, &c.nand)? {
+            let message = if nor.is_some() {
+                "keybag boot: effaceable was not written to the NOR"
+            } else {
+                "keybag boot: the boot wrote nothing to the NAND store (the effaceable)"
+            };
+            return Err(Error { code: Code::OneshotFailed, message: message.into(), piece: None });
         }
         let _ = std::fs::remove_file(&rd);
         let _ = std::fs::remove_file(&kboot);

@@ -109,6 +109,11 @@ impl Board {
     pub fn is_kboot(self) -> bool {
         matches!(self.soc(), Soc::S5l8920 | Soc::S5l8930 | Soc::S5l8940 | Soc::S5l8950)
     }
+    /// The boards with a 1 MiB SPI NOR for nvram and the effaceable storage. The n94 has none: its DeviceTree's
+    /// spi0 has no child, and both live in the NAND (the nvrm and plog pools, AppleEffaceableNAND).
+    pub fn has_spi_nor(self) -> bool {
+        matches!(self, Board::N18 | Board::N88 | Board::K48 | Board::N81 | Board::N90)
+    }
     /// The guest packages' architecture.
     pub fn arch(self) -> &'static str {
         if matches!(self.soc(), Soc::S5l8900 | Soc::S5l8720) { "armv6" } else { "armv7" }

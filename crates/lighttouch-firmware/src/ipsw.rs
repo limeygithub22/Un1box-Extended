@@ -72,9 +72,14 @@ impl Ipsw {
         let name = self.file_name();
         let mut entry =
             archive.by_name(member).map_err(|_| crate::unsupported!("{name}: no member {member}"))?;
+        // A member that does not inflate (or fails its CRC) is the file's damage, not a missing feature: say so, so
+        // the reader knows to download the IPSW again instead of looking for a newer LightTouch.
         body(&mut entry).map_err(|e| {
-            if e.code == crate::error::Code::Internal && e.message.contains("Invalid checksum") {
-                crate::unsupported!("{name}: could not read {member}: {}", e.message)
+            let damaged = e.code == crate::error::Code::Internal
+                && (e.message.contains("Invalid checksum") || e.message.contains("corrupt deflate stream"));
+            if damaged {
+                let detail = e.message.strip_prefix(&format!("{member}: ")).unwrap_or(&e.message);
+                crate::unsupported!("{name}: {member} is damaged inside ({detail}); download the IPSW again")
             } else {
                 e
             }

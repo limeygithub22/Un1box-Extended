@@ -96,7 +96,8 @@ fn read_fully(input: &mut dyn Read, buf: &mut [u8]) -> Result<usize> {
             Ok(0) => break,
             Ok(n) => got += n,
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-            Err(e) => return Err(crate::unsupported!("reading the encrypted image: {e}")),
+            // Left as-is (an internal error) so Ipsw::stream can name the damaged member it came from.
+            Err(e) => return Err(Error::from(e)),
         }
     }
     Ok(got)

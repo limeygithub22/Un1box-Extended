@@ -25,6 +25,10 @@ on:
         description: Run only the Ubuntu patch-stack validation; skip the Xcode guest-package build
         type: boolean
         default: false
+      build_guests:
+        description: Build the iOS guest packages on a macOS/Xcode runner (optional; requires runner capacity)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -55,7 +59,7 @@ jobs:
 
   guest-package:
     name: Build guest itpacks only
-    if: inputs.validate_only != true
+    if: inputs.build_guests == true
     runs-on: xcode-27
     timeout-minutes: 120
     env:

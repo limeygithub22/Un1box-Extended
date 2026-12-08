@@ -453,7 +453,6 @@
 +            s->reg[I_(UFSTAT)] = 0; /* consume data available */
 +            return 0xff; /* timeout/no-data */
 +        }
-
          trace_exynos_uart_read(s->channel, offset,
                                 exynos4210_uart_regname(offset),
                                 s->reg[I_(offset)]);

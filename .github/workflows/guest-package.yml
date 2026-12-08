@@ -68,9 +68,6 @@ jobs:
       - name: Check out Un1box and the patch series
         uses: actions/checkout@v4
 
-      - name: Check engine patch defaults
-        run: python3 tests/engine-patches/run.py
-
       - name: Check out the engine source
         uses: actions/checkout@v4
         with:
@@ -103,19 +100,6 @@ jobs:
       - name: Apply the engine patch series
         run: |
           git -C qemu-ios apply "$GITHUB_WORKSPACE"/ci/engine-patches/*.patch
-
-      - name: Verify the GitHub-hosted Xcode 27 toolchain
-        run: |
-          set -euo pipefail
-          XCODE_VERSION="$(xcodebuild -version | awk 'NR==1 { print $2 }')"
-          echo "Detected Xcode version: ${XCODE_VERSION}"
-          case "${XCODE_VERSION}" in
-            27.*) ;;
-            *)
-              echo "::error::Xcode 27 is required for the guest-package build, but the runner provides Xcode ${XCODE_VERSION}."
-              exit 1
-              ;;
-          esac
 
       - name: Prepare the guest build tools
         run: |

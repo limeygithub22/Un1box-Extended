@@ -17,8 +17,6 @@ workflows:
     max_build_duration: 120
 
     environment:
-      groups:
-        - codemagic_credentials
       vars:
         ENGINE_REPO: "KlugKlugTG/qemu-ios"
         ENGINE_REF: "1955aea6930119c34b968c0596dc3cd72d67e839"
@@ -132,4 +130,3 @@ workflows:
       - guest-package/**/SHA256SUMS
       - guest-package/**/ENGINE_REVISION
       - guest-package/**/guest-tools/**
-      - guest-package/**/guest-tools.zip

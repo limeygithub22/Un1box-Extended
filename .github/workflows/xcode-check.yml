@@ -1,0 +1,14 @@
+name: Xcode toolchain check
+
+on:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: macos-latest
+    steps:
+      - name: Print Xcode info
+        run: |
+          echo "DEVELOPER_DIR=${DEVELOPER_DIR}"
+          xcodebuild -version
+          ls /Applications | grep -i xcode || true

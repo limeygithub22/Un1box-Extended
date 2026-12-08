@@ -29,16 +29,11 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: guest-package-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
   confirm:
     name: Confirm the guest-package build
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
-    environment: perf-apk
     steps:
       - env:
           PR_TITLE: ${{ github.event.pull_request.title }}

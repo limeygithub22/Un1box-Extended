@@ -115,11 +115,10 @@ iPad, the iPod touch 1G and the original iPhone (never booted off the Mac), iOS 
   (0x22...) aliases for its own buffers while the engine's addr-offset (0x80000000) assumed high (0xa2...)
   aliases, so the engine read zeros; 0022 now exposes the LLB window at +0x80000000 (N82-only) and adds the
   5H11 iBoot entry to it_gid_blobs[]. The KBAG op now matches and iBoot decrypts. The 0x3cc00018 wait has been
-  short-circuited: a `short-circuit-rx` property was added to the exynos4210 UART (UFSTAT reads 1, UCON reads
-  bit 31) and enabled for N82 UART0 only, so the inner poll completes immediately. The LLB's caller still busy-
+    short-circuited: a `short-circuit-rx` property was added to the exynos4210 UART (UFSTAT reads 1, UCON reads bit 31) and enabled for N82 UART0 only, so the inner poll completes immediately. The LLB's caller still busy-
   loops reading zero bytes from the (empty) FIFO; iBoot is not yet observed to run, so this remains **not a boot**.
-  Next: determine whether the busy loop is a DFU/recovery wait needing host input, or whether returning a
-  specific byte (or a timeout with no data) lets the LLB proceed to jump into iBoot.
+  Next: determine whether the busy loop is a DFU/recovery wait needing host input, or whether returning a specific byte (or a timeout with no data) lets the LLB proceed to jump into iBoot.
+  Patch updated: when short-circuit-rx is on, URXH (offset 0x24) now returns 0xFF (timeout/no-data) instead of 0, and UFSTAT is set to 0 after the read (data consumed), so the LLB sees a timeout indication rather than a null byte. UCON bit 31 remains set. Re-run the boot to check if iBoot proceeds.
   (Portable/src/Storage.cpp's `boot_route`) must pass `llb=` for this board as `boot::ipod1g` now does (verified by
   running it: `iPhone-3G,...,llb=/a/llb.bin`), and 4.x needs the keybag one-shot through this machine
   (`Hardware::N82` plus an `llb=` restore boot in the helper), refused with that reason until written.

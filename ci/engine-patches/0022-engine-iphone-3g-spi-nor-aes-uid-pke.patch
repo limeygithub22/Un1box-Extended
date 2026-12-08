@@ -432,7 +432,7 @@
 -            s->reg[I_(UFSTAT)] |= UFSTAT_Rx_FIFO_FULL;
 -            s->reg[I_(UFSTAT)] &= ~0xff;
 +        if (s->short_circuit_rx) {
-+            s->reg[I_(UFSTAT)] = 1; /* N82: report RX data available so the LLB's polled read completes */
++            s->reg[I_(UFSTAT)] = 1; /* N82: report RX data available so the inner poll exits */
 +        } else {
 +            s->reg[I_(UFSTAT)] = fifo_elements_number(&s->rx) & 0xff;
 +            if (fifo_elements_number(&s->rx) >= 256) {   /* never: holds size - 1 */
@@ -449,6 +449,11 @@
 +        if (s->short_circuit_rx && offset == UCON) {
 +            return s->reg[I_(UCON)] | 0x80000000u;
 +        }
++        if (s->short_circuit_rx && offset == 0x24) { /* URXH: return timeout (0xff) instead of 0 */
++            s->reg[I_(UFSTAT)] = 0; /* consume data available */
++            return 0xff; /* timeout/no-data */
++        }
+
          trace_exynos_uart_read(s->channel, offset,
                                 exynos4210_uart_regname(offset),
                                 s->reg[I_(offset)]);

@@ -278,7 +278,9 @@ def android_switch_reaches_the_worker():
     require('getSharedPreferences("ui"' in settings, "AppSettings no longer uses the ui preferences")
     require('putBoolean("microphone"' in settings, "the switch no longer persists its value")
     service = read("Android/app/src/main/java/org/un1box/android/EngineService.kt")
-    require('getSharedPreferences("ui", MODE_PRIVATE).getBoolean("microphone"' in service,
+    require('AppSettings(this@EngineService)' in service,
+            "the worker no longer reads settings through AppSettings")
+    require('microphoneWanted = settings.microphone' in service,
             "the worker reads the switch from a different store than the settings write it to")
     activity = read("Android/app/src/main/java/org/un1box/android/MainActivity.kt")
     require("RequestPermission()" in activity and "RECORD_AUDIO" in activity,

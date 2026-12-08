@@ -442,7 +442,7 @@
          }
          trace_exynos_uart_read(s->channel, offset,
                                 exynos4210_uart_regname(offset),
-@@ -699,6 +704,12 @@
+@@ -699,6 +704,13 @@
                                    offset);
          break;
      default:

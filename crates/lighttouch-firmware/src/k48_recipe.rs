@@ -16,7 +16,7 @@ use crate::hfs::{Editor, Volume};
 use crate::oneshot::{self, Helper, OneShot};
 use crate::system_edits::{self, helpers};
 use crate::identity::UnitIdentity;
-use crate::{files, k48iboot, k48nand, kboot, rootfs_patch, sandbox_patch};
+use crate::{files, k48iboot, k48nand, kboot, n94nand, rootfs_patch, sandbox_patch};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -461,6 +461,22 @@ impl Board for K48Board {
     fn store(&mut self, c: &mut Context) -> Result<()> {
         let mbr = self.mbr.clone().ok_or_else(|| filled("the MBR"))?;
         let built = self.built.as_ref().ok_or_else(|| filled("the volumes"))?;
+        // The 4S's IOP serves PPN media (16 KiB pages, 64 bytes of meta, 256 pages a block), and its kernel formats
+        // the FTL itself on the keybag boot, so the store is left blank in that geometry. A K48 store would put
+        // every page where the 4S's driver never looks.
+        if self.board == Hardware::N94 {
+            n94nand::create(&c.nand)?;
+            c.log(&format!(
+                "wrote {}: blank PPN media, {} blocks per CE of {} pages of {} bytes (the guest formats it)",
+                c.nand.display(),
+                n94nand::BLOCKS_PER_CE,
+                n94nand::PAGES_PER_BLOCK,
+                n94nand::PAGE_BYTES
+            ));
+            let _ = std::fs::remove_file(&built.system);
+            let _ = std::fs::remove_file(&built.data);
+            return Ok(());
+        }
         let kc = c.dec_file("kernelcache.mach")?;
         let mut epoch = k48nand::signature_epoch(&kc)?;
         // WMR refuses a whitened store on a board whose DT does not ask for one ("Metadata whitening not supported").

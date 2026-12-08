@@ -68,6 +68,7 @@ pub mod n42_recipe;
 pub mod n45_recipe;
 pub mod n45ftl;
 pub mod n45nand;
+pub mod n94nand;
 pub mod n45nor;
 pub mod n72_board;
 pub mod n72_helpers;

@@ -63,7 +63,7 @@ jobs:
     # is empty, so a plain `inputs.build_guests == true` would skip every PR build
     # and never produce an itpack; treat a missing value as "build".
     if: inputs.validate_only != true && (github.event_name != 'workflow_dispatch' || inputs.build_guests != false)
-    runs-on: xcode-27
+    runs-on: xcode-27-xlarge
     timeout-minutes: 120
     env:
       ENGINE_REPO: ${{ github.event_name == 'workflow_dispatch' && inputs.engine_repository || 'KlugKlugTG/qemu-ios' }}

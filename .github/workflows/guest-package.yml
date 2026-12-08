@@ -56,7 +56,10 @@ jobs:
   guest-package:
     name: Build guest itpacks only
     if: inputs.validate_only != true
-    runs-on: xcode-27
+    # Self-hosted macOS runner (register one with the `xcode-27` label) so the
+    # build actually runs; the GitHub-hosted xcode-27 pool is not being allocated
+    # to this forked repository.
+    runs-on: [self-hosted, xcode-27]
     timeout-minutes: 120
     env:
       ENGINE_REPO: ${{ github.event_name == 'workflow_dispatch' && inputs.engine_repository || 'KlugKlugTG/qemu-ios' }}

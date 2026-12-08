@@ -458,21 +458,25 @@
          }
          trace_exynos_uart_read(s->channel, offset,
                                 exynos4210_uart_regname(offset),
-@@ -699,6 +704,13 @@
+@@ -672,3 +672,7 @@
+     case URXH:
++        if (s->short_circuit_rx) {
++            s->reg[I_(UFSTAT)] = 0;
++            return 0xff;
++        }
+         if (s->reg[I_(UFCON)] & UFCON_FIFO_ENABLE) {
+             if (fifo_elements_number(&s->rx)) {
+@@ -699,6 +708,9 @@
                                    offset);
          break;
      default:
 +        if (s->short_circuit_rx && offset == UCON) {
 +            return s->reg[I_(UCON)] | 0x80000000u;
 +        }
-+        if (s->short_circuit_rx && offset == 0x24) { /* URXH: return timeout (0xff) instead of 0 */
-+            s->reg[I_(UFSTAT)] = 0; /* consume data available */
-+            return 0xff; /* timeout/no-data */
-+        }
          trace_exynos_uart_read(s->channel, offset,
                                 exynos4210_uart_regname(offset),
                                 s->reg[I_(offset)]);
-@@ -915,6 +923,7 @@
+@@ -915,6 +927,7 @@
  static const Property exynos4210_uart_properties[] = {
      DEFINE_PROP_BOOL("s5l8720-irq", Exynos4210UartState, s5l8720_irq, false),
      DEFINE_PROP_BOOL("a6-serial", Exynos4210UartState, a6_serial, false),

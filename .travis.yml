@@ -102,6 +102,8 @@ script:
     cp "$OUT/SHA256SUMS" "$TRAVIS_BUILD_DIR/travis-artifacts/"
     cp "$OUT/ENGINE_REVISION" "$TRAVIS_BUILD_DIR/travis-artifacts/"
     cp -r "$OUT/guest-tools" "$TRAVIS_BUILD_DIR/travis-artifacts/"
+    # Zip guest-tools for release upload (Travis uploads individual files, not dirs)
+    (cd "$OUT" && zip -r "$TRAVIS_BUILD_DIR/travis-artifacts/guest-tools.zip" guest-tools/)
 
     echo "=== Build complete ==="
     cat "$OUT/SHA256SUMS"
@@ -114,6 +116,8 @@ addons:
 # Optional: upload to GitHub release if GITHUB_TOKEN is set in Travis env vars.
 # Create a GitHub personal access token with 'repo' scope and add it as
 # GITHUB_TOKEN in Travis: Dashboard → Repo → Settings → Environment Variables.
+# If GITHUB_TOKEN is not set, this step is skipped (artifacts still available
+# via Travis's addon.artifacts for 30 days).
 deploy:
   provider: releases
   api_key: $GITHUB_TOKEN
@@ -121,5 +125,5 @@ deploy:
   file: travis-artifacts/*
   skip_cleanup: true
   on:
-    tags: true
     all_branches: true
+    condition: $GITHUB_TOKEN != ""

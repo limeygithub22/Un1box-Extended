@@ -347,8 +347,51 @@ jobs:
             sleep 20
           done
 
+          # Fallback: if no GitHub Actions artifact matched, try GitHub releases
+          # (e.g. Travis CI-built itpacks uploaded via GITHUB_TOKEN).
+          if [ -z "$SELECTED_RUN" ] && [ -z "$REQUESTED_RUN_ID" ]; then
+            echo "No matching GitHub Actions artifact. Trying GitHub releases..."
+            LATEST_RELEASE="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=10" \
+              --jq '[.[] | select(.assets | any(.name == "armv6.itpack"))] | .[0].tag_name' 2>/dev/null || echo "")"
+            [ "$LATEST_RELEASE" = "null" ] && LATEST_RELEASE=""
+            if [ -n "$LATEST_RELEASE" ]; then
+              echo "Found release with itpacks: $LATEST_RELEASE"
+              rm -rf "$PACKAGE_DIR"
+              mkdir -p "$PACKAGE_DIR"
+              if gh release download "$LATEST_RELEASE" --repo "$GITHUB_REPOSITORY" \
+                  --pattern 'armv6.itpack' --pattern 'armv7.itpack' \
+                  --pattern 'SHA256SUMS' --pattern 'ENGINE_REVISION' \
+                  --pattern 'guest-tools.zip' --dir "$PACKAGE_DIR" 2>/dev/null; then
+                if [ -f "$PACKAGE_DIR/ENGINE_REVISION" ] && \
+                   [ "$(cat "$PACKAGE_DIR/ENGINE_REVISION")" = "$(git -C qemu-ios rev-parse HEAD)" ]; then
+                  if (cd "$PACKAGE_DIR" && shasum -a 256 -c SHA256SUMS 2>/dev/null); then
+                    if [ -f "$PACKAGE_DIR/guest-tools.zip" ]; then
+                      unzip -qo "$PACKAGE_DIR/guest-tools.zip" -d "$PACKAGE_DIR/" 2>/dev/null || true
+                      if [ -d "$PACKAGE_DIR/guest-tools/guest-tools" ]; then
+                        mv "$PACKAGE_DIR"/guest-tools/guest-tools/* "$PACKAGE_DIR/guest-tools/" 2>/dev/null || true
+                        rmdir "$PACKAGE_DIR/guest-tools/guest-tools" 2>/dev/null || true
+                      fi
+                    fi
+                    SELECTED_RUN="github-release:$LATEST_RELEASE"
+                    echo "Loaded itpacks from GitHub release $LATEST_RELEASE."
+                  else
+                    echo "Checksum verification failed for release $LATEST_RELEASE."
+                    rm -rf "$PACKAGE_DIR"
+                    mkdir -p "$PACKAGE_DIR"
+                  fi
+                else
+                  echo "Engine revision mismatch for release $LATEST_RELEASE."
+                fi
+              else
+                echo "Failed to download release assets."
+              fi
+            else
+              echo "No GitHub releases with itpack assets found."
+            fi
+          fi
+
           [ -n "$SELECTED_RUN" ] || {
-            echo '::error::No unexpired serial-49 guest-package artifact with matching source was found across branches. Build/approve the guest-package workflow or provide guest_package_run_id.'
+            echo '::error::No unexpired serial-49 guest-package artifact with matching source was found across branches or releases. Build/approve the guest-package workflow, set up Travis CI, or provide guest_package_run_id.'
             exit 1
           }
           test -s "$PACKAGE_DIR/armv6.itpack"

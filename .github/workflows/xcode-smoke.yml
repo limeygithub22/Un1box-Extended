@@ -1,0 +1,7 @@
+name: xcode-27 smoke
+on: workflow_dispatch
+jobs:
+  smoke:
+    runs-on: xcode-27
+    steps:
+      - run: xcodebuild -version && echo OK

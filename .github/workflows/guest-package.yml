@@ -66,13 +66,17 @@ jobs:
   guest-package:
     name: Build guest itpacks only
     if: inputs.validate_only != true
-    runs-on: macos-latest
+    # Xcode 27.1's linker emits no lazy binds; the legacy iOS linker rewrite rejects those from Xcode 26.
+    # Use the GitHub-hosted runner group explicitly so a self-hosted machine that happens to advertise
+    # the xcode-27 label can never claim this job; the xcode-27 image is the only GitHub-hosted image
+    # carrying the required Xcode 27 toolchain.
+    runs-on: xcode-27
     timeout-minutes: 120
     env:
       ENGINE_REPO: ${{ github.event_name == 'workflow_dispatch' && inputs.engine_repository || 'KlugKlugTG/qemu-ios' }}
       ENGINE_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.engine_ref || '1955aea6930119c34b968c0596dc3cd72d67e839' }}
       GH_TOKEN: ${{ github.token }}
-      DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
 
     steps:
       - name: Check out Un1box and the patch series
@@ -114,11 +118,18 @@ jobs:
         run: |
           git -C qemu-ios apply "$GITHUB_WORKSPACE"/ci/engine-patches/*.patch
 
-      - name: Verify the Xcode toolchain
+      - name: Verify the GitHub-hosted Xcode 27 toolchain
         run: |
           set -euo pipefail
           XCODE_VERSION="$(xcodebuild -version | awk 'NR==1 { print $2 }')"
           echo "Detected Xcode version: ${XCODE_VERSION}"
+          case "${XCODE_VERSION}" in
+            27.*) ;;
+            *)
+              echo "::error::Xcode 27 is required for the guest-package build, but the runner provides Xcode ${XCODE_VERSION}."
+              exit 1
+              ;;
+          esac
 
       - name: Prepare the guest build tools
         run: |

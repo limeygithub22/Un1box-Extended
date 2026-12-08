@@ -34,16 +34,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  confirm:
-    name: Confirm the guest-package build
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
-    steps:
-      - env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
-        run: |
-          echo "Approve to build the guest packages for PR #${{ github.event.pull_request.number }}: $PR_TITLE"
-
   patch-check:
     name: Validate engine patch stack (Ubuntu)
     runs-on: ubuntu-24.04

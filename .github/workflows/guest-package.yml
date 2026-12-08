@@ -56,21 +56,17 @@ jobs:
   guest-package:
     name: Build guest itpacks only
     if: inputs.validate_only != true
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 120
     env:
       ENGINE_REPO: ${{ github.event_name == 'workflow_dispatch' && inputs.engine_repository || 'KlugKlugTG/qemu-ios' }}
       ENGINE_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.engine_ref || '1955aea6930119c34b968c0596dc3cd72d67e839' }}
       GH_TOKEN: ${{ github.token }}
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
 
     steps:
       - name: Check out Un1box and the patch series
         uses: actions/checkout@v4
-
-      - name: Set up Xcode 27
-        uses: maxim-lobanov/setup-xcode@v1
-        with:
-          xcode-version: '27.0'
 
       - name: Check engine patch defaults
         run: python3 tests/engine-patches/run.py

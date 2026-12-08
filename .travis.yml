@@ -120,10 +120,10 @@ addons:
 # via Travis's addon.artifacts for 30 days).
 deploy:
   provider: releases
-  api_key: $GITHUB_TOKEN
+  api_key: "$GITHUB_TOKEN"
   file_glob: true
   file: travis-artifacts/*
   skip_cleanup: true
   on:
     all_branches: true
-    condition: $GITHUB_TOKEN != ""
+    condition: '-n "$GITHUB_TOKEN"'

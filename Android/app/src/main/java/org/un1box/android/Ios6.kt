@@ -591,9 +591,9 @@ internal fun Ios6Spinner(modifier: Modifier = Modifier, color: Color = Color.Whi
 
 /** The grey chevron that ends a tappable iOS table row. */
 @Composable
-internal fun Ios6Chevron(dark: Boolean = Ios6.isDark(), modifier: Modifier = Modifier) {
+internal fun Ios6Chevron(dark: Boolean = Ios6.isDark(), modifier: Modifier = Modifier, color: Color? = null) {
     Canvas(modifier.size(10.dp, 16.dp)) {
-        val colour = if (dark) Color(0xFF5A5A60) else Color(0xFF9A9AA0)
+        val colour = color ?: if (dark) Color(0xFF5A5A60) else Color(0xFF9A9AA0)
         drawLine(colour, Offset(size.width * 0.2f, size.height * 0.08f), Offset(size.width * 0.78f, size.height * 0.5f), 2.2f, cap = StrokeCap.Round)
         drawLine(colour, Offset(size.width * 0.78f, size.height * 0.5f), Offset(size.width * 0.2f, size.height * 0.92f), 2.2f, cap = StrokeCap.Round)
     }

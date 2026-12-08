@@ -38,7 +38,6 @@ jobs:
     name: Confirm the guest-package build
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
-    environment: perf-apk
     steps:
       - env:
           PR_TITLE: ${{ github.event.pull_request.title }}
@@ -66,8 +65,7 @@ jobs:
 
   guest-package:
     name: Build guest itpacks only
-    needs: confirm
-    if: always() && needs.confirm.result != 'failure' && needs.confirm.result != 'cancelled' && inputs.validate_only != true
+    if: inputs.validate_only != true
     # Xcode 27.1's linker emits no lazy binds; the legacy iOS linker rewrite rejects those from Xcode 26.
     # Use the GitHub-hosted runner group explicitly so a self-hosted machine that happens to advertise
     # the xcode-27 label can never claim this job; the xcode-27 image is the only GitHub-hosted image

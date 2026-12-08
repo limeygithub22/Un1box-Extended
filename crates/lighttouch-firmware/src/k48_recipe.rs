@@ -499,7 +499,15 @@ impl Board for K48Board {
         self.ramdisk = Some(name);
         let rd = ramdisk_with_helper(&source, &c.o.guest_tools.join(helpers::name("it_keybag", "armv7")), &c.work)?;
         let kboot = c.work.join("kboot-restore.bin");
-        kboot::write(c.decrypted()?, &kboot, self.ident.as_ref().ok_or_else(|| filled("the identity"))?, kboot::DEFAULT_BOOT_ARGS, Some(&rd), None)?;
+        // The 4S has no NOR and its NAND is PPN: the store the host writes is not in the layout its kernel's NAND
+        // layer looks for, so it reports unformatted media and refuses to start without nand-enable-reformat=1. The
+        // boards with a NOR ship a pre-formatted store and must not reformat it (that would erase the system).
+        let args = if self.board.has_spi_nor() {
+            kboot::DEFAULT_BOOT_ARGS.to_string()
+        } else {
+            format!("{} nand-enable-reformat=1", kboot::DEFAULT_BOOT_ARGS)
+        };
+        kboot::write(c.decrypted()?, &kboot, self.ident.as_ref().ok_or_else(|| filled("the identity"))?, &args, Some(&rd), None)?;
         let before = KeybagFlash::read(&nor, &c.nand)?;
         let serial = c.work.join("keybag-1.log");
         let boot = IPadBoot::Kernel {

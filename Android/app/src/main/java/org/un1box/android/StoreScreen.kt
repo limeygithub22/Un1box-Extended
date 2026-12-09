@@ -356,7 +356,7 @@ internal fun StoreScreen(model: StoreModel, running: Boolean, onPickLocal: () ->
                 model.crash?.let { report ->
                     val clipboard = LocalClipboardManager.current
                     StoreCard(Modifier.testTag("store_crash_report")) {
-                        Text(if (model.watching) "Recording the launch…" else "Why it quit", style = MaterialTheme.typography.titleSmall)
+                        Text(if (model.watching) "Recording the launch…" else "Why it quit", style = MaterialTheme.typography.titleSmall, color = Ios6.Ink)
                         Spacer(Modifier.height(6.dp))
                         Text(report, style = MonoStyle, modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()))
                         Row {
@@ -465,8 +465,8 @@ internal fun ResultRow(app: JSONObject, model: StoreModel, rank: Int? = null) {
     if (app.optBoolean("ghost")) {
         Row(Modifier.fillMaxWidth().ios6TableRow().alpha(0.5f).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column {
-                Text(app.optString("name"), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
-                Text("Not in the archive", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(app.optString("name"), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall, color = Ios6.Ink)
+                Text("Not in the archive", style = MaterialTheme.typography.bodySmall, color = Ios6.InkSecondary)
             }
         }
         return
@@ -477,16 +477,16 @@ internal fun ResultRow(app: JSONObject, model: StoreModel, rank: Int? = null) {
         .ios6TableRow()
         .clickable { model.open(app) }.padding(start = 10.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        rank?.let { Text(it.toString(), Modifier.width(28.dp), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center); Spacer(Modifier.width(6.dp)) }
+        rank?.let { Text(it.toString(), Modifier.width(28.dp), style = MaterialTheme.typography.titleSmall, color = Ios6.Ink, textAlign = TextAlign.Center); Spacer(Modifier.width(6.dp)) }
         Box(Modifier.alpha(if (problem == null) 1f else 0.5f)) { AppIcon(app.optString("icon_url").ifEmpty { null }, 48) }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(app.optString("name"), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall,
-                color = if (problem == null) Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant)
+                color = if (problem == null) Ios6.Ink else Ios6.InkSecondary)
             Text(listOfNotNull(app.text("developer"), app.text("version"), app.text("label"),
                 app.optLong("size").takeIf { it > 0 }?.let(::byteSize),
                 app.optInt("version_count").takeIf { it > 0 && app.text("version") == null }?.let { if (it == 1) "1 version" else "$it versions" }).joinToString(" · "),
-                maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = Ios6.InkSecondary)
             val inQueue = model.queued(app)?.takeIf { it.active }
             when {
                 problem != null -> Text(problem, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 2)
@@ -522,7 +522,7 @@ private fun ColumnScope.StoreDetails(model: StoreModel, app: JSONObject, running
         Column(Modifier.weight(1f, fill = false).fillMaxWidth()
             .ios6CellLacquer()) {
             if (rows == null) LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
-            else if (rows.isEmpty()) Text("None found.", Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else if (rows.isEmpty())                         Text("None found.", Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium, color = Ios6.InkSecondary)
             // The copy selected first (the search row's, or its stand-in) can sit far down the list: show it.
             val versionList = rememberLazyListState()
             LaunchedEffect(rows) { rows?.indexOfFirst { it.ipaId == model.selected }?.takeIf { it > 0 }?.let { versionList.scrollToItem(it) } }
@@ -532,9 +532,9 @@ private fun ColumnScope.StoreDetails(model: StoreModel, app: JSONObject, running
                     Row(Modifier.fillMaxWidth().ios6TableRow(inset = 8.dp).clickable { model.choose(copy.ipaId) }.padding(horizontal = 10.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(model.selected == copy.ipaId, { model.choose(copy.ipaId) })
                         Column {
-                            Text(copy.version + if (twin) " · copy ${copy.ipaId}" else "", style = MaterialTheme.typography.bodyLarge)
+                            Text(copy.version + if (twin) " · copy ${copy.ipaId}" else "", style = MaterialTheme.typography.bodyLarge, color = Ios6.Ink)
                             Text(listOfNotNull(copy.size?.let(::byteSize), copy.minimumOS?.let { "iOS $it or later" }).joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                style = MaterialTheme.typography.bodySmall, color = Ios6.InkSecondary)
                         }
                     }
                 }
@@ -644,9 +644,9 @@ private fun QueueRow(item: QueueItem, model: StoreModel) {
     Column(Modifier.fillMaxWidth().padding(top = 8.dp).testTag("store_job")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(item.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(item.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Ios6.Ink)
                 Text(item.error ?: item.phase, style = MaterialTheme.typography.bodySmall, maxLines = 2,
-                    color = if (item.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                    color = if (item.error != null) MaterialTheme.colorScheme.error else Ios6.InkSecondary)
             }
             if (item.cancellable) TextButton(onClick = { model.cancel(item.id) }) { Text("Cancel") }
             if (item.state == QueueState.FAILED) TextButton(onClick = { model.retry(item.id) }) { Text("Retry") }

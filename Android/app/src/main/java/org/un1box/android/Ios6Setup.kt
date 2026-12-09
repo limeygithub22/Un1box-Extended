@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -32,6 +33,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ImageBitmap
@@ -363,7 +365,7 @@ internal fun Ios6SetupSlider(onDone: () -> Unit, modifier: Modifier = Modifier) 
             }
         }) {
         // Shimmering "slide to set up" text.
-        Text("slide to set up", Modifier.align(Alignment.Center),
+        BasicText("slide to set up", Modifier.align(Alignment.Center),
             style = MaterialTheme.typography.titleMedium.copy(
                 fontWeight = FontWeight.Bold, fontSize = 17.sp,
                 shadow = Shadow(Color.Black.copy(alpha = 0.5f), Offset(0f, 1f), 0f)),

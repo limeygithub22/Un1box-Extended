@@ -164,7 +164,7 @@ private fun Welcome(onPrepare: () -> Unit, onImport: () -> Unit, onFiles: () -> 
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = 20.dp)) {
             Spacer(Modifier.weight(1f))
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.fillMaxWidth().offset(y = (-35).dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Un1box", style = MaterialTheme.typography.displayMedium.copy(
                     color = Setup6.Text, fontWeight = FontWeight.Light, fontSize = 52.sp,
                     shadow = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 2f), 4f)))
@@ -178,28 +178,43 @@ private fun Welcome(onPrepare: () -> Unit, onImport: () -> Unit, onFiles: () -> 
                 WelcomeLinkButton("Import from another phone or computer", onImport, Modifier.testTag("setup_import"))
                 WelcomeLinkButton("I already have the device files", onFiles, Modifier.testTag("setup_advanced"))
             }
-            Spacer(Modifier.height(12.dp))
-            // Full-width dark glossy dock pinned to the bottom edge.
-            Box(Modifier.fillMaxWidth().height(74.dp).drawBehind {
-                drawRect(Brush.verticalGradient(listOf(Color(0xFF3A3C3F), Color(0xFF151517))))
+            Spacer(Modifier.height(90.dp))
+        }
+        val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        // Full-width dark glossy dock pinned to the bottom edge, behind the gesture bar.
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            .height(74.dp + bottomInset)
+            .drawBehind {
+                drawRect(Brush.verticalGradient(
+                    0f to Color(0xFF4A4C4F),
+                    0.5f to Color(0xFF4A4C4F),
+                    0.5f to Color(0xFF151517),
+                    1f to Color(0xFF151517)))
                 drawLine(Color.White.copy(alpha = 0.32f), Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
                 drawRect(Brush.verticalGradient(
                     0f to Color.White.copy(alpha = 0.10f),
                     0.25f to Color.Transparent,
                     1f to Color.Black.copy(alpha = 0.25f)))
-            }.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                Ios6SetupSlider(onPrepare, Modifier.testTag("setup_start").fillMaxWidth())
             }
+            .padding(horizontal = 0.dp, top = 10.dp, bottom = bottomInset + 10.dp)) {
+            Ios6SetupSlider(onPrepare, Modifier.testTag("setup_start").fillMaxWidth())
         }
     }
 }
 
-/** A subtle dark translucent rounded button, used for the welcome screen's two links. */
+/** A dark two-tone glossy rounded button, used for the welcome screen's two links. */
 @Composable
 private fun WelcomeLinkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp))
-        .background(Color.White.copy(alpha = 0.10f))
-        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(10.dp))
+        .drawBehind {
+            drawRect(Brush.verticalGradient(
+                0f to Color(0xFF3A3D42),
+                0.5f to Color(0xFF3A3D42),
+                0.5f to Color(0xFF25282C),
+                1f to Color(0xFF25282C)))
+            drawLine(Color.White.copy(alpha = 0.14f), Offset(0f, 1f), Offset(size.width, 1f), 1f)
+        }
+        .border(1.dp, Color(0xFF1A1C1F), RoundedCornerShape(10.dp))
         .clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Text(text, style = MaterialTheme.typography.labelLarge.copy(
             color = Setup6.Text, fontWeight = FontWeight.Medium, fontSize = 15.sp))

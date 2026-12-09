@@ -45,6 +45,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.semantics.Role
@@ -342,6 +344,7 @@ internal fun Ios6SetupSilverButton(
 internal fun Ios6SetupSlider(onDone: () -> Unit, modifier: Modifier = Modifier) {
     var fraction by remember { mutableFloatStateOf(0f) }
     var done by remember { mutableStateOf(false) }
+    var trackWidthPx by remember { mutableFloatStateOf(0f) }
 
     val shimmerTransition = rememberInfiniteTransition(label = "shimmer")
     val shimmer by shimmerTransition.animateFloat(
@@ -349,8 +352,10 @@ internal fun Ios6SetupSlider(onDone: () -> Unit, modifier: Modifier = Modifier) 
         infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Restart),
         label = "shimmer")
 
+    val density = LocalDensity.current
     Box(modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(9.dp))
         .ios6Art(R.drawable.ios6_slider_track)
+        .onSizeChanged { trackWidthPx = it.width.toFloat() }
         .pointerInput(Unit) {
             val knobWidth = 52.dp.toPx()
             val travel = (size.width - knobWidth - 6.dp.toPx()).coerceAtLeast(1f)
@@ -364,8 +369,13 @@ internal fun Ios6SetupSlider(onDone: () -> Unit, modifier: Modifier = Modifier) 
                 if (!done) fraction = ((change.position.x - knobWidth / 2f) / travel).coerceIn(0f, 1f)
             }
         }) {
+        val padPx = with(density) { 3.dp.toPx() }
+        val sidePx = with(density) { 52.dp.toPx() }
+        val travelPx = (trackWidthPx - sidePx - padPx * 2f).coerceAtLeast(1f)
+        val thumbRightPx = padPx + travelPx * fraction + sidePx
+        val textStart = with(density) { (thumbRightPx + padPx).toDp() }
         // Shimmering "slide to set up" text.
-        BasicText("slide to set up", Modifier.align(Alignment.Center).alpha(1f - fraction * 0.9f),
+        BasicText("slide to set up", Modifier.align(Alignment.Center).padding(start = textStart, end = 8.dp).alpha(1f - fraction * 0.9f),
             style = MaterialTheme.typography.titleMedium.copy(
                 fontWeight = FontWeight.Bold, fontSize = 17.sp,
                 shadow = Shadow(Color.Black.copy(alpha = 0.5f), Offset(0f, 1f), 0f),
@@ -405,18 +415,30 @@ internal fun Ios6SetupSlider(onDone: () -> Unit, modifier: Modifier = Modifier) 
                 topLeft = Offset(x, top),
                 size = Size(side, rectH / 2f),
                 cornerRadius = CornerRadius(corner))
-            // thick solid dark-grey right arrow
+            // thick, stubby right-pointing arrow with a stem (#555555)
             val cx = x + side / 2f
             val cy = top + rectH / 2f
-            val aw = 9.dp.toPx()
-            val ah = 13.dp.toPx()
+            val stemW = 12.dp.toPx()
+            val stemH = 4.dp.toPx()
+            val headW = 9.dp.toPx()
+            val headH = 13.dp.toPx()
+            val arrowColor = Color(0xFF555555)
+            // stem
+            drawRect(arrowColor, topLeft = Offset(cx - stemW / 2f - 2.dp.toPx(), cy - stemH / 2f),
+                size = Size(stemW, stemH))
+            // head
             val path = androidx.compose.ui.graphics.Path().apply {
-                moveTo(cx - aw / 2f, cy - ah / 2f)
-                lineTo(cx + aw / 2f, cy)
-                lineTo(cx - aw / 2f, cy + ah / 2f)
+                moveTo(cx + 2.dp.toPx() - headW / 2f, cy - headH / 2f)
+                lineTo(cx + 2.dp.toPx() + headW / 2f, cy)
+                lineTo(cx + 2.dp.toPx() - headW / 2f, cy + headH / 2f)
                 close()
             }
-            drawPath(path, Color(0xFF5A5A60))
+            drawPath(path, arrowColor)
+            // subtle white bottom highlight
+            drawLine(Color.White.copy(alpha = 0.55f),
+                Offset(cx - stemW / 2f - 2.dp.toPx(), cy + stemH / 2f + 1.dp.toPx()),
+                Offset(cx + 2.dp.toPx() + headW / 2f, cy + stemH / 2f + 1.dp.toPx()),
+                1.dp.toPx())
         }
     }
 }

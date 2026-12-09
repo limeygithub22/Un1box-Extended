@@ -365,7 +365,7 @@ internal fun Ios6SetupSlider(onDone: () -> Unit, modifier: Modifier = Modifier) 
             }
         }) {
         // Shimmering "slide to set up" text.
-        BasicText("slide to set up", Modifier.align(Alignment.Center),
+        BasicText("slide to set up", Modifier.align(Alignment.Center).alpha(1f - fraction * 0.9f),
             style = MaterialTheme.typography.titleMedium.copy(
                 fontWeight = FontWeight.Bold, fontSize = 17.sp,
                 shadow = Shadow(Color.Black.copy(alpha = 0.5f), Offset(0f, 1f), 0f),
@@ -375,8 +375,7 @@ internal fun Ios6SetupSlider(onDone: () -> Unit, modifier: Modifier = Modifier) 
                         Color.White,
                         Setup6.TextDim.copy(alpha = 0.30f)),
                     start = Offset(shimmer * 320f - 160f, 0f),
-                    end = Offset(shimmer * 320f + 160f, 0f))),
-            modifier = Modifier.alpha(1f - fraction * 0.9f))
+                    end = Offset(shimmer * 320f + 160f, 0f))))
 
         // Glossy silver-white knob with a thick solid dark-grey right arrow.
         Canvas(Modifier.fillMaxSize()) {

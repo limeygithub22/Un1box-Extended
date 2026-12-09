@@ -13,6 +13,12 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -27,12 +33,14 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
@@ -325,14 +333,20 @@ internal fun Ios6SetupSilverButton(
 
 /**
  * The lock screen slider, carrying "slide to set up": a recessed track drawn from a picture,
- * the words printed in it, and a chrome knob that must cross the whole track before setup
- * opens. Letting go short of the end snaps the knob back, as it did in 2012.
+ * the words printed in it, and a glossy silver-white knob that must cross the whole track before
+ * setup opens. Letting go short of the end snaps the knob back, as it did in 2012.
  */
 @Composable
 internal fun Ios6SetupSlider(onDone: () -> Unit, modifier: Modifier = Modifier) {
-    val knob = ImageBitmap.imageResource(R.drawable.ios6_slider_knob)
     var fraction by remember { mutableFloatStateOf(0f) }
     var done by remember { mutableStateOf(false) }
+
+    val shimmerTransition = rememberInfiniteTransition(label = "shimmer")
+    val shimmer by shimmerTransition.animateFloat(
+        0f, 1f,
+        infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Restart),
+        label = "shimmer")
+
     Box(modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(9.dp))
         .ios6Art(R.drawable.ios6_slider_track)
         .pointerInput(Unit) {
@@ -348,25 +362,61 @@ internal fun Ios6SetupSlider(onDone: () -> Unit, modifier: Modifier = Modifier) 
                 if (!done) fraction = ((change.position.x - knobWidth / 2f) / travel).coerceIn(0f, 1f)
             }
         }) {
+        // Shimmering "slide to set up" text.
         Text("slide to set up", Modifier.align(Alignment.Center),
-            style = MaterialTheme.typography.titleMedium.copy(color = Setup6.TextDim,
+            style = MaterialTheme.typography.titleMedium.copy(
                 fontWeight = FontWeight.Bold, fontSize = 17.sp,
-                shadow = Shadow(Color.Black.copy(alpha = 0.5f), Offset(0f, 1f), 0f))
-                .copy(color = Setup6.TextDim.copy(alpha = 1f - fraction * 0.9f)))
+                shadow = Shadow(Color.Black.copy(alpha = 0.5f), Offset(0f, 1f), 0f)),
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    Setup6.TextDim.copy(alpha = 0.30f),
+                    Color.White,
+                    Setup6.TextDim.copy(alpha = 0.30f)),
+                start = Offset(shimmer * 320f - 160f, 0f),
+                end = Offset(shimmer * 320f + 160f, 0f)),
+            color = Color.Unspecified,
+            modifier = Modifier.alpha(1f - fraction * 0.9f))
+
+        // Glossy silver-white knob with a thick solid dark-grey right arrow.
         Canvas(Modifier.fillMaxSize()) {
             val pad = 3.dp.toPx()
             val side = 52.dp.toPx()
-            val x = pad + (size.width - side - pad * 2f).coerceAtLeast(1f) * fraction
-            val top = (size.height - side) / 2f
-            drawImage(knob, dstOffset = IntOffset(x.roundToInt(), top.roundToInt()),
-                dstSize = IntSize(side.roundToInt(), side.roundToInt()))
+            val travel = (size.width - side - pad * 2f).coerceAtLeast(1f)
+            val x = pad + travel * fraction
+            val top = (size.height - side) / 2f + 2.dp.toPx()
+            val rectH = side - 4.dp.toPx()
+            val corner = 8.dp.toPx()
+            // glossy silver-white rounded rectangle
+            drawRoundRect(
+                Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFD6D6DB))),
+                topLeft = Offset(x, top),
+                size = Size(side, rectH),
+                cornerRadius = CornerRadius(corner))
+            // border
+            drawRoundRect(
+                Color(0xFF6E6E73),
+                topLeft = Offset(x, top),
+                size = Size(side, rectH),
+                cornerRadius = CornerRadius(corner),
+                style = Stroke(width = 1.dp.toPx()))
+            // gloss highlight
+            drawRoundRect(
+                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.6f), Color.Transparent)),
+                topLeft = Offset(x, top),
+                size = Size(side, rectH / 2f),
+                cornerRadius = CornerRadius(corner))
+            // thick solid dark-grey right arrow
             val cx = x + side / 2f
-            val cy = size.height / 2f
-            val arrow = Color(0xFF5A5A60)
-            drawLine(arrow, Offset(cx - 4.dp.toPx(), cy - 6.dp.toPx()),
-                Offset(cx + 2.dp.toPx(), cy), 3f, cap = StrokeCap.Round)
-            drawLine(arrow, Offset(cx + 2.dp.toPx(), cy),
-                Offset(cx - 4.dp.toPx(), cy + 6.dp.toPx()), 3f, cap = StrokeCap.Round)
+            val cy = top + rectH / 2f
+            val aw = 9.dp.toPx()
+            val ah = 13.dp.toPx()
+            val path = androidx.compose.ui.graphics.Path().apply {
+                moveTo(cx - aw / 2f, cy - ah / 2f)
+                lineTo(cx + aw / 2f, cy)
+                lineTo(cx - aw / 2f, cy + ah / 2f)
+                close()
+            }
+            drawPath(path, Color(0xFF5A5A60))
         }
     }
 }

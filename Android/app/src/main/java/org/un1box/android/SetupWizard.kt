@@ -95,10 +95,13 @@ internal fun SetupWizard(state: SetupState, canCancel: Boolean, onPickFolder: ()
                     (slideOutHorizontally(tween(280)) { -it / 3 } + fadeOut(tween(160)))
             }) { step ->
             when (step) {
-                SetupStep.VIDEO -> WelcomeVideo {
-                    context.getSharedPreferences("welcome", Context.MODE_PRIVATE).edit().putBoolean("welcome_video_shown", true).apply()
-                    state.step = SetupStep.WELCOME
-                }
+                SetupStep.VIDEO -> WelcomeVideo(
+                    onComplete = {
+                        context.getSharedPreferences("welcome", Context.MODE_PRIVATE).edit().putBoolean("welcome_video_shown", true).apply()
+                        state.step = SetupStep.WELCOME
+                    },
+                    onError = { state.step = SetupStep.WELCOME }
+                )
                 SetupStep.WELCOME -> Welcome(onPrepare, onImport) { state.step = SetupStep.FILES }
                 SetupStep.FILES -> Files(state, canCancel, onPickFolder, onPickSystem, onPickRom, onCreate, onPrepare, onCancel)
                 SetupStep.CREATING -> Creating(state.phase, state.progress)
@@ -282,7 +285,7 @@ private fun StageTimes(timings: String) {
 
 /** Full-screen video played once on first start, before the welcome slider. */
 @Composable
-private fun WelcomeVideo(onDone: () -> Unit) {
+private fun WelcomeVideo(onComplete: () -> Unit, onError: () -> Unit) {
     val context = LocalContext.current
     val resId = context.resources.getIdentifier("welcome_video", "raw", context.packageName)
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -290,15 +293,15 @@ private fun WelcomeVideo(onDone: () -> Unit) {
             AndroidView(factory = { ctx ->
                 VideoView(ctx).apply {
                     setVideoURI(Uri.parse("android.resource://${ctx.packageName}/$resId"))
-                    setOnCompletionListener { onDone() }
-                    setOnErrorListener { _, _, _ -> onDone(); true }
-                    start()
+                    setOnPreparedListener { start() }
+                    setOnCompletionListener { onComplete() }
+                    setOnErrorListener { _, _, _ -> onError(); true }
                 }
             }, modifier = Modifier.fillMaxSize())
         } else {
-            LaunchedEffect(Unit) { onDone() }
+            LaunchedEffect(Unit) { onError() }
         }
-        TextButton(onClick = onDone, modifier = Modifier.align(Alignment.TopEnd).padding(16.dp).testTag("welcome_video_skip")) {
+        TextButton(onClick = onComplete, modifier = Modifier.align(Alignment.TopEnd).padding(16.dp).testTag("welcome_video_skip")) {
             Text("Skip", color = Color.White)
         }
     }

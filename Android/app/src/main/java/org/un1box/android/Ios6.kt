@@ -45,6 +45,10 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Shadow
@@ -54,6 +58,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -97,21 +102,32 @@ internal val LocalIosBottomInset = compositionLocalOf { 0.dp }
  * fine vertical lines, almost no sheen. The texture is only here to keep a large empty page from
  * looking like flat plastic, so it stays a hair above the base wash.
  */
-internal fun Modifier.ios6Pinstripe(dark: Boolean): Modifier = drawBehind {
-    val top = if (dark) Ios6.PageDarkTop else Ios6.PageTop
-    val bottom = if (dark) Ios6.PageDarkBottom else Ios6.PageBottom
-    drawRect(Brush.verticalGradient(listOf(top, bottom)))
-    val step = 4.dp.toPx()
-    var x = 0f
-    while (x < size.width) {
-        drawLine(Color.White.copy(alpha = if (dark) 0.010f else 0.085f), Offset(x, 0f), Offset(x, size.height), 1f)
-        drawLine(Color.Black.copy(alpha = if (dark) 0.035f else 0.014f), Offset(x + step / 2f, 0f), Offset(x + step / 2f, size.height), 1f)
-        x += step
+@Composable
+internal fun Modifier.ios6Pinstripe(dark: Boolean): Modifier {
+    val fabric = ImageBitmap.imageResource(R.drawable.ios6_linen)
+    val brush = remember(fabric) { ShaderBrush(ImageShader(fabric, TileMode.Repeated, TileMode.Repeated)) }
+    return this.drawBehind {
+        if (dark) {
+            val top = Ios6.PageDarkTop
+            val bottom = Ios6.PageDarkBottom
+            drawRect(Brush.verticalGradient(listOf(top, bottom)))
+            val step = 4.dp.toPx()
+            var x = 0f
+            while (x < size.width) {
+                drawLine(Color.White.copy(alpha = 0.010f), Offset(x, 0f), Offset(x, size.height), 1f)
+                drawLine(Color.Black.copy(alpha = 0.035f), Offset(x + step / 2f, 0f), Offset(x + step / 2f, size.height), 1f)
+                x += step
+            }
+            drawRect(Brush.verticalGradient(
+                0f to Color.White.copy(alpha = 0.012f),
+                0.35f to Color.Transparent))
+        } else {
+            drawRect(brush)
+            drawRect(Brush.verticalGradient(
+                0f to Color.White.copy(alpha = 0.035f),
+                0.35f to Color.Transparent))
+        }
     }
-    // One full-height stop: the page is lit a little from above, and nothing else.
-    drawRect(Brush.verticalGradient(
-        0f to Color.White.copy(alpha = if (dark) 0.012f else 0.035f),
-        0.35f to Color.Transparent))
 }
 
 /**
@@ -336,7 +352,7 @@ internal fun Ios6BackButton(label: String, onClick: () -> Unit, modifier: Modifi
 internal fun Ios6GroupHeader(text: String, modifier: Modifier = Modifier) {
     Text(text, modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 5.dp),
         style = MaterialTheme.typography.labelMedium.copy(
-            color = if (Ios6.isDark()) Color(0xFF9A9AA1) else Color(0xFF4C566A),
+            color = if (Ios6.isDark()) Color(0xFF9A9AA1) else Color.White,
             fontWeight = FontWeight.SemiBold),
         maxLines = 2, overflow = TextOverflow.Ellipsis)
 }

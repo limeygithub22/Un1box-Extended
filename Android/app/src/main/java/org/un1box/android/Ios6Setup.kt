@@ -336,7 +336,7 @@ internal fun Ios6SetupSlider(onDone: () -> Unit, modifier: Modifier = Modifier) 
     Box(modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(9.dp))
         .ios6Art(R.drawable.ios6_slider_track)
         .pointerInput(Unit) {
-            val knobWidth = 48.dp.toPx()
+            val knobWidth = 52.dp.toPx()
             val travel = (size.width - knobWidth - 6.dp.toPx()).coerceAtLeast(1f)
             detectHorizontalDragGestures(
                 onDragEnd = {
@@ -348,14 +348,14 @@ internal fun Ios6SetupSlider(onDone: () -> Unit, modifier: Modifier = Modifier) 
                 if (!done) fraction = ((change.position.x - knobWidth / 2f) / travel).coerceIn(0f, 1f)
             }
         }) {
-        Text("slide to set up", Modifier.align(Alignment.Center).padding(start = 24.dp),
+        Text("slide to set up", Modifier.align(Alignment.Center),
             style = MaterialTheme.typography.titleMedium.copy(color = Setup6.TextDim,
                 fontWeight = FontWeight.Bold, fontSize = 17.sp,
                 shadow = Shadow(Color.Black.copy(alpha = 0.5f), Offset(0f, 1f), 0f))
                 .copy(color = Setup6.TextDim.copy(alpha = 1f - fraction * 0.9f)))
         Canvas(Modifier.fillMaxSize()) {
             val pad = 3.dp.toPx()
-            val side = 48.dp.toPx()
+            val side = 52.dp.toPx()
             val x = pad + (size.width - side - pad * 2f).coerceAtLeast(1f) * fraction
             val top = (size.height - side) / 2f
             drawImage(knob, dstOffset = IntOffset(x.roundToInt(), top.roundToInt()),

@@ -116,16 +116,21 @@ def slider_track():
 
 
 def slider_knob():
-    """The chrome knob: a lit top, a dark rim, and a soft white band across its middle."""
+    """The chrome knob: a rounded silver tile with a gloss and a dark rim, like iOS 6's
+    lock-screen slider knob. Drawn as a rounded rect, not a circle."""
     n = 52 * S
-    img = np.zeros((n, n, 4), dtype=np.float64)
-    yy, xx = np.mgrid[0:n, 0:n].astype(np.float64)
-    cx = cy = (n - 1) / 2.0
-    r = n / 2.0 - 1.5
-    d = np.hypot(xx - cx, yy - cy)
-    inside = d <= r
+    w = h = n
+    radius = 12 * S  # corner radius
+    img = np.zeros((h, w, 4), dtype=np.float64)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float64)
+    # Rounded-rect mask.
+    def inside_mask(x, y):
+        cx = np.clip(x, radius, w - 1 - radius)
+        cy = np.clip(y, radius, h - 1 - radius)
+        return np.hypot(x - cx, y - cy) <= radius
+    inside = inside_mask(xx, yy)
     # Vertical silver gradient, light at the top.
-    t = np.clip((yy - (cy - r)) / (2 * r), 0, 1)
+    t = np.clip(yy / (h - 1), 0, 1)
     top = np.array(hexc("#FBFBFD"), dtype=np.float64)
     mid = np.array(hexc("#DEDEE4"), dtype=np.float64)
     bottom = np.array(hexc("#B4B4BC"), dtype=np.float64)
@@ -139,7 +144,10 @@ def slider_knob():
         img[:, :, channel] = img[:, :, channel] * (1 - gloss) + 255 * gloss
     img[:, :, 3] = np.where(inside, 255, 0)
     # Rim and edge shading.
-    rim = inside & (d > r - 3.0)
+    rim = inside & ((np.abs(xx - radius) < 1) | (np.abs(xx - (w - 1 - radius)) < 1) | (np.abs(yy - radius) < 1) | (np.abs(yy - (h - 1 - radius)) < 1))
+    # simpler rim: pixels near the rounded-rect boundary
+    edge_dist = np.minimum(np.minimum(xx, w - 1 - xx), np.minimum(yy, h - 1 - yy))
+    rim = inside & (edge_dist < 3.0)
     for channel in range(3):
         img[:, :, channel] = np.where(rim, img[:, :, channel] * 0.5, img[:, :, channel])
     save(img, "ios6_slider_knob.png")

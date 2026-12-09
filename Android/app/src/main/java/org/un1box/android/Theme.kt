@@ -62,9 +62,10 @@ internal object Ios6 {
     val BlueSelection = Color(0xFF1E5EAE)
 
     // Chrome: navigation bars, tab bars, toolbars.
-    val NavTop = Color(0xFF7397C2)
-    val NavMid = Color(0xFF4C79B0)
-    val NavBottom = Color(0xFF39629B)
+    // Light mode now wears the Setup Assistant's near-black bar.
+    val NavTop = Color(0xFF565A5E)
+    val NavMid = Color(0xFF2A2C2E)
+    val NavBottom = Color(0xFF08080A)
     val NavTopDark = Color(0xFF6E6E72)
     val NavMidDark = Color(0xFF3A3A3D)
     val NavBottomDark = Color(0xFF151517)
@@ -91,8 +92,9 @@ internal object Ios6 {
     val DestructiveBottom = Color(0xFFA72A21)
 
     // Paper.
-    val PageTop = Color(0xFFC9D0D8)
-    val PageBottom = Color(0xFFBCC4CD)
+    // Light mode now wears the Setup Assistant's dark slate fabric.
+    val PageTop = Color(0xFF4E525A)
+    val PageBottom = Color(0xFF4A4E56)
     val PageDarkTop = Color(0xFF1D1D20)
     val PageDarkBottom = Color(0xFF111113)
     val Cell = Color(0xFFFFFFFF)
@@ -132,7 +134,7 @@ internal object Ios6 {
 
     @Composable
     @androidx.compose.runtime.ReadOnlyComposable
-    fun isDark(): Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    fun isDark(): Boolean = MaterialTheme.colorScheme.surface.luminance() < 0.5f
 }
 
 /** The two-stop gradients the chrome is built from: accent on the things you press. */
@@ -166,9 +168,9 @@ private val Light = lightColorScheme(
     secondary = Color(0xFF5D5D9E), onSecondary = Color.White,
     secondaryContainer = Color(0xFFE3E3F5), onSecondaryContainer = Color(0xFF1A1A3A),
     tertiary = Color(0xFFA63D62), onTertiary = Color.White,
-    background = Ios6.PageBottom, onBackground = Ios6.Ink,
+    background = Ios6.PageTop, onBackground = Color.White,
     surface = Ios6.Cell, onSurface = Ios6.Ink,
-    surfaceVariant = Color(0xFFEDEFF2), onSurfaceVariant = Ios6.InkSecondary,
+    surfaceVariant = Color(0xFF5A5E66), onSurfaceVariant = Color(0xFFD9DCE3),
     surfaceContainerLowest = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFF7F8FA),
     surfaceContainer = Color(0xFFFFFFFF), surfaceContainerHigh = Color(0xFFF2F3F6),
     surfaceContainerHighest = Color(0xFFE6E9EE),

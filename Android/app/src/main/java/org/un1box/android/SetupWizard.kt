@@ -2,6 +2,7 @@ package org.un1box.android
 
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import android.net.Uri
 import android.widget.VideoView
 import androidx.compose.ui.viewinterop.AndroidView
@@ -292,14 +293,20 @@ private fun WelcomeVideo(onComplete: () -> Unit, onError: () -> Unit) {
         if (resId != 0) {
             AndroidView(factory = { ctx ->
                 VideoView(ctx).apply {
-                    setVideoURI(Uri.parse("android.resource://${ctx.packageName}/$resId"))
+                    setVideoURI(Uri.parse("android.resource://${ctx.packageName}/raw/welcome_video"))
                     setOnPreparedListener { start() }
                     setOnCompletionListener { onComplete() }
-                    setOnErrorListener { _, _, _ -> onError(); true }
+                    setOnErrorListener { _, _, _ ->
+                        Toast.makeText(ctx, "Welcome video could not play", Toast.LENGTH_LONG).show()
+                        onError(); true
+                    }
                 }
             }, modifier = Modifier.fillMaxSize())
         } else {
-            LaunchedEffect(Unit) { onError() }
+            LaunchedEffect(Unit) {
+                Toast.makeText(context, "No welcome video found", Toast.LENGTH_LONG).show()
+                onError()
+            }
         }
         TextButton(onClick = onComplete, modifier = Modifier.align(Alignment.TopEnd).padding(16.dp).testTag("welcome_video_skip")) {
             Text("Skip", color = Color.White)

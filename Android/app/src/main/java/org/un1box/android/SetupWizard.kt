@@ -196,7 +196,7 @@ private fun Welcome(onPrepare: () -> Unit, onImport: () -> Unit, onFiles: () -> 
                     0.25f to Color.Transparent,
                     1f to Color.Black.copy(alpha = 0.25f)))
             }
-            .padding(horizontal = 0.dp, top = 10.dp, bottom = bottomInset + 10.dp)) {
+            .padding(start = 0.dp, top = 10.dp, end = 0.dp, bottom = bottomInset + 10.dp)) {
             Ios6SetupSlider(onPrepare, Modifier.testTag("setup_start").fillMaxWidth())
         }
     }

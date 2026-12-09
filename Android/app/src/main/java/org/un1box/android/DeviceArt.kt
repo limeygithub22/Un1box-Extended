@@ -84,7 +84,7 @@ private fun DrawScope.drawDeviceFront(look: DeviceLook) {
     val panelSize = Size(look.screenWidthMm * mm, look.screenHeightMm * mm)
     val panelCorner = CornerRadius((1.2f * mm).coerceAtLeast(0.6f))
     drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF14161B), Color(0xFF20242B)),
-        Offset(panelLeft, panelTop), Offset(panelLeft, panelTop + panelSize.height)),
+        startY = panelTop, endY = panelTop + panelSize.height),
         topLeft = Offset(panelLeft, panelTop), size = panelSize, cornerRadius = panelCorner)
     drawRoundRect(Color(0xFF3A3D44), Offset(panelLeft, panelTop), panelSize, panelCorner, style = Stroke(0.7f))
 

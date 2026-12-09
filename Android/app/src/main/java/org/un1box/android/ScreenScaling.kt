@@ -226,11 +226,12 @@ internal fun fullscreenFit(skin: DeviceSkin, pixels: IntSize, width: Float, heig
 }
 
 /** The screens the preview can show: the devices with it (the device picker's name), and its resolution under that. */
-private enum class PreviewScreen(val label: String, val resolution: String, val pixels: IntSize, val skin: DeviceSkin, val ipad: Boolean = false) {
-    CLASSIC("iPhone, iPod touch", "320 × 480", IntSize(320, 480), DeviceSkin.ipodTouch2),
-    RETINA("iPhone 4, iPod touch 4G", "640 × 960", IntSize(640, 960), DeviceSkin.ipodTouch4),
-    TALL("iPhone 5", "640 × 1136", IntSize(640, 1136), DeviceSkin.iphone5),
-    IPAD("iPad", "1024 × 768", IntSize(768, 1024), DeviceSkin.ipad, ipad = true);
+private enum class PreviewScreen(val label: String, val resolution: String, val pixels: IntSize, val skin: DeviceSkin,
+                                 val product: String, val ipad: Boolean = false) {
+    CLASSIC("iPhone, iPod touch", "320 × 480", IntSize(320, 480), DeviceSkin.ipodTouch2, "iPod2,1"),
+    RETINA("iPhone 4, iPod touch 4G", "640 × 960", IntSize(640, 960), DeviceSkin.ipodTouch4, "iPhone3,1"),
+    TALL("iPhone 5", "640 × 1136", IntSize(640, 1136), DeviceSkin.iphone5, "iPhone5,2"),
+    IPAD("iPad", "1024 × 768", IntSize(768, 1024), DeviceSkin.ipad, "iPad1,1", ipad = true);
 
     companion object {
         fun forBoard(board: String?) = screenPixels(board).let { p -> entries.first { it.pixels == p } }
@@ -660,7 +661,7 @@ private fun DevicePicker(screen: PreviewScreen, onPick: (PreviewScreen) -> Unit)
     Box(Modifier.fillMaxWidth().onSizeChanged { width = it.width }) {
         Row(Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(12.dp)).background(colors.surfaceContainerHigh)
             .clickable { open = true }.padding(horizontal = 16.dp).testTag("preview_screen"), verticalAlignment = Alignment.CenterVertically) {
-            Icon(if (screen.ipad) LtIcons.Tablet else LtIcons.Phone, null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
+            DeviceArt(screen.product, null, Modifier.width(20.dp).height(26.dp))
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(screen.label, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -672,7 +673,7 @@ private fun DevicePicker(screen: PreviewScreen, onPick: (PreviewScreen) -> Unit)
         DropdownMenu(open, onDismissRequest = { open = false }, modifier = Modifier.width(with(LocalDensity.current) { width.toDp() })) {
             for (option in PreviewScreen.entries) DropdownMenuItem(
                 text = { Text("${option.label}  ·  ${option.resolution}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                leadingIcon = { Icon(if (option.ipad) LtIcons.Tablet else LtIcons.Phone, null, Modifier.size(20.dp)) },
+                leadingIcon = { DeviceArt(option.product, null, Modifier.width(16.dp).height(20.dp)) },
                 onClick = { onPick(option); open = false })
         }
     }

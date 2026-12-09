@@ -313,10 +313,8 @@ private fun DeviceRow(device: DeviceSummary, switchable: Boolean, editable: Bool
             .padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp).testTag("device_row"),
             verticalAlignment = Alignment.CenterVertically) {
             Box {
-                Box(Modifier.size(40.dp).ios6Lacquer(RoundedCornerShape(9.dp), Ios6.ButtonTop, Ios6.ButtonBottom, Ios6.ButtonEdge),
-                    contentAlignment = Alignment.Center) {
-                    Icon(LtIcons.Phone, null, Modifier.size(20.dp), tint = Color.White)
-                }
+                // The device's own front, drawn from its model, in place of a generic phone icon.
+                DeviceArt(device.target?.productType, device.board, Modifier.size(40.dp))
                 // It didn't shut down cleanly: the home screen offers Recover and start.
                 if (needsRecovery) Box(Modifier.align(Alignment.BottomEnd).size(18.dp)
                     .background(Color(0xFFD93B30), CircleShape), contentAlignment = Alignment.Center) {

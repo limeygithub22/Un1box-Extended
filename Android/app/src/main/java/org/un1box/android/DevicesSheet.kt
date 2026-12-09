@@ -35,9 +35,14 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -83,6 +88,8 @@ internal fun DevicesSheet(host: GuestHost, onDismiss: () -> Unit) {
     // other put the Add device row back under the system buttons, so the larger of the two wins.
     val windowBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val systemBottom = maxOf(windowBottom, LocalIosBottomInset.current)
+    val fabric = ImageBitmap.imageResource(R.drawable.ios6_linen)
+    val fabricBrush = remember(fabric) { ShaderBrush(ImageShader(fabric, TileMode.Repeated, TileMode.Repeated)) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         BoxWithConstraints(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.background(Color.Black.copy(alpha = 0.35f))
             .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { onDismiss() },
@@ -91,15 +98,16 @@ internal fun DevicesSheet(host: GuestHost, onDismiss: () -> Unit) {
             // is long: with two devices a fixed height left a large blank pane under them.
             Column(Modifier.fillMaxWidth().heightIn(max = (maxHeight - systemBottom).coerceAtLeast(240.dp))
                 .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
-                .background(Ios6.page(Ios6.isDark()))
-                .ios6Pinstripe(Ios6.isDark())
+                .background(fabricBrush)
                 .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {}
                 .testTag("devices_sheet")) {
-                Ios6NavBar("Devices", end = { Ios6BarButton(label = "Done", onClick = onDismiss) })
+                Ios6SetupBar("Devices",
+                    end = { Ios6SetupChip("Done", onDismiss, blue = true) })
                 if (host.active) Text("Stop ${host.selected?.name ?: "the running device"} to switch to or add another.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall, color = Setup6.TextDim,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-                LazyColumn(Modifier.weight(1f, fill = false).padding(horizontal = 10.dp, vertical = 8.dp),
+                LazyColumn(Modifier.weight(1f, fill = false).padding(vertical = 8.dp)
+                    .clip(RoundedCornerShape(10.dp)).background(Color.White),
                     verticalArrangement = Arrangement.spacedBy(0.dp)) {
                     items(host.devices, key = { it.id }) { device ->
                         // A running device's record is marked in use, which is not a crash to recover from.
@@ -145,7 +153,7 @@ internal fun DevicesSheet(host: GuestHost, onDismiss: () -> Unit) {
                 if (host.settings.executionMode == ExecutionMode.HYPERHLE) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
                         Text("HyperHLE Reborn", style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = Setup6.Text,
                             modifier = Modifier.padding(start = 4.dp, bottom = 4.dp).testTag("hyperhle_section"))
                         // Straight into HyperHLE: no IPA to choose, nothing to hand over first.
                         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)
@@ -202,7 +210,7 @@ internal fun DevicesSheet(host: GuestHost, onDismiss: () -> Unit) {
                             verticalAlignment = Alignment.CenterVertically) {
                             Text(if (hyperhleApps.isEmpty()) "Apps" else "Apps (${hyperhleApps.size})",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = Setup6.TextDim,
                                 modifier = Modifier.weight(1f).testTag("hyperhle_apps_count"))
                             TextButton(onClick = { hyperHle.refresh() }, modifier = Modifier.testTag("hyperhle_apps_refresh").height(32.dp)) {
                                 Text("Refresh", style = MaterialTheme.typography.bodySmall)
@@ -210,10 +218,10 @@ internal fun DevicesSheet(host: GuestHost, onDismiss: () -> Unit) {
                         }
                         when {
                             hyperhleLoading -> Text("Loading apps", style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = Setup6.TextDim,
                                 modifier = Modifier.padding(start = 4.dp, top = 2.dp).testTag("hyperhle_apps_loading"))
                             hyperhleApps.isEmpty() -> Text("No apps yet. Pick an IPA above to add it.", style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = Setup6.TextDim,
                                 modifier = Modifier.padding(start = 4.dp, top = 2.dp).testTag("hyperhle_apps_empty"))
                             else -> Column(Modifier.fillMaxWidth().heightIn(max = 200.dp)
                                 .verticalScroll(rememberScrollState()).testTag("hyperhle_apps_list")) {
@@ -232,7 +240,7 @@ internal fun DevicesSheet(host: GuestHost, onDismiss: () -> Unit) {
                             }
                         }
                         if (hyperhleApps.isNotEmpty()) Text("Tap an app to open it, hold it to remove it",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall, color = Setup6.TextDim,
                             modifier = Modifier.padding(start = 4.dp, top = 2.dp).testTag("hyperhle_apps_hint"))
                     }
                 }
@@ -281,7 +289,7 @@ private fun HyperHleAppTile(app: HyperHleApp, onOpen: () -> Unit, onRemove: () -
             }
         }
         Spacer(Modifier.height(4.dp))
-        Text(app.label, style = MaterialTheme.typography.bodySmall, color = Ios6.Ink, maxLines = 1,
+        Text(app.label, style = MaterialTheme.typography.bodySmall, color = Setup6.Text, maxLines = 1,
             overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 2.dp))
     }
 }
@@ -319,7 +327,7 @@ private fun DeviceRow(device: DeviceSummary, switchable: Boolean, editable: Bool
             Column(Modifier.weight(1f)) {
                 Text(device.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(device.subtitle, style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    color = Ios6.inkSecondary(Ios6.isDark()), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             // iOS 6 marks the chosen row with a blue tick, not with a badge.
             if (device.selected) Icon(Icons.Filled.Check, "Selected", Modifier.size(20.dp), tint = Ios6.Blue)

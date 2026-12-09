@@ -1,7 +1,10 @@
 package org.un1box.android
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.widget.VideoView
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -14,6 +17,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,7 +31,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-internal enum class SetupStep { WELCOME, FILES, CREATING, DONE }
+internal enum class SetupStep { VIDEO, WELCOME, FILES, CREATING, DONE }
 /** A chosen file or folder; [board] is the prepared system's board when its device lock could be read. */
 internal data class PickedFile(val uri: Uri, val name: String, val folder: Boolean = false, val board: String = "")
 
@@ -67,8 +71,13 @@ internal fun SetupWizard(state: SetupState, canCancel: Boolean, onPickFolder: ()
                          onPickRom: () -> Unit, onCreate: () -> Unit, onPrepare: () -> Unit,
                          onFinish: (start: Boolean) -> Unit, onCancel: () -> Unit, onSaveLogs: () -> Unit = {},
                          savingLogs: Boolean = false, onImport: () -> Unit = {}) {
+    val context = LocalContext.current
     BackHandler {
         when {
+            state.step == SetupStep.VIDEO -> {
+                context.getSharedPreferences("welcome", Context.MODE_PRIVATE).edit().putBoolean("welcome_video_shown", true).apply()
+                state.step = SetupStep.WELCOME
+            }
             state.step == SetupStep.CREATING -> {}  // consumed: the import keeps running behind the wizard
             state.step == SetupStep.FILES && !canCancel && state.system == null -> state.step = SetupStep.WELCOME
             canCancel && state.step != SetupStep.DONE -> onCancel()
@@ -85,6 +94,10 @@ internal fun SetupWizard(state: SetupState, canCancel: Boolean, onPickFolder: ()
                     (slideOutHorizontally(tween(280)) { -it / 3 } + fadeOut(tween(160)))
             }) { step ->
             when (step) {
+                SetupStep.VIDEO -> WelcomeVideo {
+                    context.getSharedPreferences("welcome", Context.MODE_PRIVATE).edit().putBoolean("welcome_video_shown", true).apply()
+                    state.step = SetupStep.WELCOME
+                }
                 SetupStep.WELCOME -> Welcome(onPrepare, onImport) { state.step = SetupStep.FILES }
                 SetupStep.FILES -> Files(state, canCancel, onPickFolder, onPickSystem, onPickRom, onCreate, onPrepare, onCancel)
                 SetupStep.CREATING -> Creating(state.phase, state.progress)
@@ -262,6 +275,30 @@ private fun StageTimes(timings: String) {
                 Text(stage, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall.copy(color = Setup6.TextDim))
                 Text("$seconds s", style = MaterialTheme.typography.bodySmall.copy(color = Setup6.TextDim))
             }
+        }
+    }
+}
+
+/** Full-screen video played once on first start, before the welcome slider. */
+@Composable
+private fun WelcomeVideo(onDone: () -> Unit) {
+    val context = LocalContext.current
+    val resId = context.resources.getIdentifier("welcome_video", "raw", context.packageName)
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        if (resId != 0) {
+            AndroidView(factory = { ctx ->
+                VideoView(ctx).apply {
+                    setVideoURI(Uri.parse("android.resource://${ctx.packageName}/$resId"))
+                    setOnCompletionListener { onDone() }
+                    setOnErrorListener { _, _, _ -> onDone(); true }
+                    start()
+                }
+            }, modifier = Modifier.fillMaxSize())
+        } else {
+            LaunchedEffect(Unit) { onDone() }
+        }
+        TextButton(onClick = onDone, modifier = Modifier.align(Alignment.TopEnd).padding(16.dp).testTag("welcome_video_skip")) {
+            Text("Skip", color = Color.White)
         }
     }
 }

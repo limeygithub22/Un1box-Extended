@@ -170,8 +170,8 @@ private fun ChoiceRow(icon: ImageVector?, title: String, detail: String, enabled
             Spacer(Modifier.width(12.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, style = MaterialTheme.typography.titleMedium, color = Ios6.Ink)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = Ios6.InkSecondary)
         }
         if (badge != null) SupportBadge(badge)
     }
@@ -280,14 +280,14 @@ private fun ColumnScope.PreparedCopyStep(state: PrepareState, busy: Boolean, onC
             else -> LtColors.Warning
         })
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).ios6CellLacquer().padding(14.dp)) {
-        Text("Prepared system", style = MaterialTheme.typography.titleSmall)
+        Text("Prepared system", style = MaterialTheme.typography.titleSmall, color = Ios6.Ink)
         Text("${firmware.id}.itbase, made from ${firmware.fileName}", style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+            color = Ios6.InkSecondary)
         Spacer(Modifier.height(8.dp))
         Text("On a Mac, Light Touch for Mac's firmwarekit tool prepares it and packs it into an .itbase folder. Copy that folder to this phone, then choose it here:",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            style = MaterialTheme.typography.bodySmall, color = Ios6.InkSecondary)
         Text("firmwarekit create --id ${firmware.id} …\nfirmwarekit pack-base …", Modifier.padding(vertical = 8.dp),
-            style = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace))
+            style = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, color = Ios6.Ink))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onChoosePrepared, enabled = !busy, modifier = Modifier.testTag("prepare_choose_prepared")) { Text("Choose the folder") }
             TextButton(onClick = { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
@@ -394,9 +394,9 @@ private fun Card(icon: ImageVector, title: String, done: Boolean, detail: String
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(title, style = MaterialTheme.typography.titleSmall, color = Ios6.Ink)
                 Text(detail, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    color = Ios6.InkSecondary)
             }
             if (done) Icon(Icons.Filled.CheckCircle, "Ready", Modifier.padding(start = 6.dp), tint = MaterialTheme.colorScheme.primary)
             IconButton(onClick = onChoose, enabled = chooseEnabled, modifier = Modifier.testTag(chooseTag)) {

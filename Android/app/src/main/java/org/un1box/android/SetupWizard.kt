@@ -288,12 +288,10 @@ private fun StageTimes(timings: String) {
 @Composable
 private fun WelcomeVideo(onComplete: () -> Unit, onError: () -> Unit) {
     val context = LocalContext.current
-    val resId = context.resources.getIdentifier("welcome_video", "raw", context.packageName)
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        if (resId != 0) {
-            AndroidView(factory = { ctx ->
-                VideoView(ctx).apply {
-                    setVideoURI(Uri.parse("android.resource://${ctx.packageName}/raw/welcome_video"))
+        AndroidView(factory = { ctx ->
+            VideoView(ctx).apply {
+                setVideoURI(Uri.parse("android.resource://${ctx.packageName}/${R.raw.welcome_video}"))
                     setOnPreparedListener { start() }
                     setOnCompletionListener { onComplete() }
                     setOnErrorListener { _, _, _ ->
@@ -302,12 +300,7 @@ private fun WelcomeVideo(onComplete: () -> Unit, onError: () -> Unit) {
                     }
                 }
             }, modifier = Modifier.fillMaxSize())
-        } else {
-            LaunchedEffect(Unit) {
-                Toast.makeText(context, "No welcome video found", Toast.LENGTH_LONG).show()
-                onError()
-            }
-        }
+
         TextButton(onClick = onComplete, modifier = Modifier.align(Alignment.TopEnd).padding(16.dp).testTag("welcome_video_skip")) {
             Text("Skip", color = Color.White)
         }

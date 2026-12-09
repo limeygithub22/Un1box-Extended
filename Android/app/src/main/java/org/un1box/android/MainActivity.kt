@@ -434,7 +434,12 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
             LaunchedEffect(status) { if (base == Screen.FULLSCREEN && status in listOf("stopped", "failed")) base = Screen.HOME }
             // First run: no devices yet, so set one up.
             LaunchedEffect(recordsLoaded, records.isEmpty()) {
-                if (recordsLoaded && overlay == Screen.LOADING) overlay = if (records.isEmpty()) Screen.SETUP.also { setup.reset(firstRun = true) } else null
+                if (recordsLoaded && overlay == Screen.LOADING) overlay = if (records.isEmpty()) Screen.SETUP.also {
+                    setup.reset(firstRun = true)
+                    val hasVideo = resources.getIdentifier("welcome_video", "raw", packageName) != 0
+                    val shown = getSharedPreferences("welcome", MODE_PRIVATE).getBoolean("welcome_video_shown", false)
+                    if (hasVideo && !shown) setup.step = SetupStep.VIDEO
+                } else null
             }
             val showOverlay = settings.overlay != OverlayLevel.OFF && status == "running" &&
                 ((overlay == null && (base == Screen.FULLSCREEN || settings.overlayInDeviceView)) || overlay == Screen.SETTINGS)

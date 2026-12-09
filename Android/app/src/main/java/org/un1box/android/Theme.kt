@@ -224,6 +224,7 @@ private fun OnBackground(content: @Composable () -> Unit) =
 
 @Composable
 internal fun Un1boxTheme(mode: ThemeMode, content: @Composable () -> Unit) {
-    val dark = when (mode) { ThemeMode.SYSTEM -> isSystemInDarkTheme(); ThemeMode.DARK -> true; ThemeMode.LIGHT -> false }
-    MaterialTheme(colorScheme = if (dark) Dark else Light, typography = Type, shapes = IosShapes) { OnBackground(content) }
+    // Both themes wear the Setup Assistant's slate-and-white look now; the dark scheme is kept only
+    // for the always-dark fullscreen guest view (DarkTheme).
+    MaterialTheme(colorScheme = Light, typography = Type, shapes = IosShapes) { OnBackground(content) }
 }

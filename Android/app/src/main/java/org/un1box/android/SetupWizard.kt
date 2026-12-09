@@ -4,25 +4,39 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -63,8 +77,9 @@ internal class SetupState {
  * path, also reached from Add a device, adds device files the user already has: an iOS system and boot file, or one
  * folder holding them. Then the device is created and offered to start. Guest tools come with Un1box.
  *
- * Each step is one page of iOS 6's Setup Assistant: a blue welcome page that ends in a single white bar, grouped
- * tables of white cells under a blue bar, the twelve-spoke spinner while it prepares, and a finished page.
+ * The wizard copies iOS 6's Setup Assistant screen for screen: a grey "slide to set up" page, then panes that slide
+ * in from the right under a blue bar with the pane's name and one bar button (Next, Agree, Start), and inside them
+ * inset white groups of 44 pt rows on the pinstriped page, with a small grey footer under each group.
  */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
@@ -81,7 +96,14 @@ internal fun SetupWizard(state: SetupState, canCancel: Boolean, onPickFolder: ()
         }
     }
     Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.testTag("setup")) {
-        AnimatedContent(state.step, label = "setup-step") { step ->
+        AnimatedContent(
+            state.step,
+            label = "setup-step",
+            transitionSpec = {
+                // The assistant pushes each pane in from the right and takes the old one out to the left.
+                (slideInHorizontally(tween(260)) { it } + fadeIn(tween(180))) togetherWith
+                    (slideOutHorizontally(tween(260)) { -it / 3 } + fadeOut(tween(180)))
+            }) { step ->
             when (step) {
                 SetupStep.WELCOME -> Welcome(onPrepare, onImport) { state.step = SetupStep.FILES }
                 SetupStep.FILES -> Files(state, canCancel, onPickFolder, onPickSystem, onPickRom, onCreate, onPrepare, onCancel)
@@ -92,84 +114,91 @@ internal fun SetupWizard(state: SetupState, canCancel: Boolean, onPickFolder: ()
     }
 }
 
-// ---------------------------------------------------------------- welcome
+// ---------------------------------------------------------------- welcome: slide to set up
 
 /**
- * The page iOS 6's Setup Assistant opened with: deep blue water, one large app tile, white words, and then a single
- * white bar to press. The other two ways in sit under it as plain white links, because the assistant never shows
- * three equal buttons.
+ * The page iOS 6 put before the assistant: the product's name on a grey pinstriped page, and the unlock slider,
+ * carrying the words "slide to set up". Dragging the knob across the whole track opens setup; letting go short of
+ * the end snaps it back, exactly as the original did.
  */
 @Composable
 private fun Welcome(onPrepare: () -> Unit, onImport: () -> Unit, onFiles: () -> Unit) {
-    Ios6WallpaperPage {
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 26.dp)) {
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.Center) {
-                Spacer(Modifier.height(28.dp))
-                Box(Modifier.size(76.dp).ios6Lacquer(RoundedCornerShape(15.dp), Ios6.ButtonTop, Ios6.ButtonBottom, Ios6.ButtonEdge),
-                    contentAlignment = Alignment.Center) {
-                    Icon(LtIcons.Phone, null, Modifier.size(44.dp), tint = Color.White)
-                }
-                Spacer(Modifier.height(18.dp))
-                Text("Un1box", style = MaterialTheme.typography.displayMedium.copy(color = Color.White, fontWeight = FontWeight.Bold))
-                Spacer(Modifier.height(6.dp))
-                Text("Classic iPod touch and iPhone software, running on this phone.",
-                    style = MaterialTheme.typography.bodyLarge.copy(color = Color.White.copy(alpha = 0.82f)))
-                Spacer(Modifier.height(26.dp))
-                Need(LtIcons.Phone, "Choose a device and iOS version", "The iPod touch 2G on iOS 3.1.3 is the easiest place to start")
-                Need(LtIcons.Download, "Un1box downloads it", "iOS comes from Apple, or the Internet Archive when Apple no longer has it")
-                Need(LtIcons.Layers, "And prepares it", "From a minute to half an hour, with 1.5 to 10 GB free")
-                Spacer(Modifier.height(28.dp))
+    Ios6Page {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp)) {
+            Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp),
+                verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Un1box", style = MaterialTheme.typography.displayLarge, color = MaterialTheme.colorScheme.onBackground)
+                Spacer(Modifier.height(10.dp))
+                Text("Classic iPod touch and iPhone software, on this phone.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center)
             }
-            WhiteBar("Get started", onPrepare, Modifier.testTag("setup_start"))
+            SlideToSetUp(onPrepare, Modifier.testTag("setup_start"))
             TextButton(onClick = onImport, modifier = Modifier.fillMaxWidth().testTag("setup_import")) {
-                Text("Import from another phone or computer",
-                    style = MaterialTheme.typography.labelLarge.copy(color = Color.White, fontWeight = FontWeight.Bold))
+                Text("Import from another phone or computer", style = MaterialTheme.typography.labelLarge)
             }
             TextButton(onClick = onFiles, modifier = Modifier.fillMaxWidth().testTag("setup_advanced")) {
-                Text("I already have the device files",
-                    style = MaterialTheme.typography.labelLarge.copy(color = Color.White.copy(alpha = 0.9f)))
+                Text("I already have the device files", style = MaterialTheme.typography.labelLarge)
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
         }
     }
 }
-
-/** One of the three things setup does, drawn on the blue page with a round silver backing behind its glyph. */
-@Composable
-private fun Need(icon: ImageVector, title: String, detail: String) {
-    Row(Modifier.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(32.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(18.dp), tint = Color.White)
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall.copy(color = Color.White, fontWeight = FontWeight.SemiBold))
-            Text(detail, style = MaterialTheme.typography.bodySmall.copy(color = Color.White.copy(alpha = 0.72f)))
-        }
-    }
-}
-
-/** The wide white bar a Setup Assistant page ends in: white lacquer, blue bold words. */
-@Composable
-private fun WhiteBar(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    Box(modifier.fillMaxWidth().height(46.dp)
-        .ios6Lacquer(RoundedCornerShape(9.dp), Color.White, Color(0xFFE7EBF1), Color(0xFF8C9AAD),
-            gloss = if (pressed) 0.3f else 1f)
-        .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-        .semantics { role = Role.Button },
-        contentAlignment = Alignment.Center) {
-        Text(text, style = MaterialTheme.typography.titleMedium.copy(color = Ios6.BlueDeep, fontWeight = FontWeight.Bold))
-    }
-}
-
-// ---------------------------------------------------------------- files
 
 /**
- * The files a prepared device needs, as a grouped table: white cells with hairlines between them, a group heading
- * printed in grey above the group, and the one blue button that creates the device.
+ * The iOS 6 "slide to set up" slider: a recessed track, the words printed in the middle, and a chrome knob with a
+ * chevron that travels the full width. Only a full slide counts, as on the lock screen it copies.
+ */
+@Composable
+private fun SlideToSetUp(onDone: () -> Unit, modifier: Modifier = Modifier) {
+    val dark = Ios6.isDark()
+    var fraction by remember { mutableFloatStateOf(0f) }
+    var done by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(9.dp)
+    Box(modifier.fillMaxWidth().height(54.dp).clip(shape)
+        .background(Brush.verticalGradient(listOf(
+            if (dark) Color(0xFF151517) else Color(0xFFC4CAD2),
+            if (dark) Color(0xFF2B2B2F) else Color(0xFFE2E6EB))))
+        .border(1.dp, if (dark) Color(0xFF050506) else Color(0xFF85898F), shape)
+        .pointerInput(Unit) {
+            val travel = (size.width - 52.dp.toPx()).coerceAtLeast(1f)
+            detectHorizontalDragGestures(
+                onDragEnd = {
+                    if (done) fraction = 1f
+                    else if (fraction >= 0.92f) { fraction = 1f; done = true; onDone() } else fraction = 0f
+                },
+                onDragCancel = { if (!done) fraction = 0f }) { change, _ ->
+                if (!done) fraction = ((change.position.x - 26.dp.toPx()) / travel).coerceIn(0f, 1f)
+            }
+        }) {
+        // The words sit in the middle of the track and fade as the knob arrives.
+        Text("slide to set up", Modifier.align(Alignment.Center).padding(start = 20.dp),
+            style = MaterialTheme.typography.titleMedium.copy(
+                color = (if (dark) Color(0xFFCFCFD4) else Color(0xFF4A4A4F)).copy(alpha = 1f - fraction * 0.85f),
+                fontWeight = FontWeight.Bold))
+        // The knob is drawn, not laid out: its travel depends on the track's width, which only the canvas knows.
+        Canvas(Modifier.fillMaxSize()) {
+            val pad = 3.dp.toPx()
+            val knob = size.height - pad * 2f
+            val x = pad + (size.width - knob - pad * 2f).coerceAtLeast(1f) * fraction
+            drawRoundRect(Brush.verticalGradient(listOf(Color(0xFFFCFCFD), Color(0xFFD2D2D8))),
+                topLeft = Offset(x, pad), size = Size(knob, knob), cornerRadius = CornerRadius(7.dp.toPx()))
+            drawRoundRect(Color(0xFF8C8C92), topLeft = Offset(x, pad), size = Size(knob, knob),
+                cornerRadius = CornerRadius(7.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+            val cx = x + knob / 2f
+            val cy = size.height / 2f
+            drawLine(Color(0xFF5A5A60), Offset(cx - 3.dp.toPx(), cy - 5.dp.toPx()), Offset(cx + 2.dp.toPx(), cy), 2.6f, cap = StrokeCap.Round)
+            drawLine(Color(0xFF5A5A60), Offset(cx + 2.dp.toPx(), cy), Offset(cx - 3.dp.toPx(), cy + 5.dp.toPx()), 2.6f, cap = StrokeCap.Round)
+        }
+    }
+}
+
+// ---------------------------------------------------------------- panes
+
+/**
+ * The device files, as the assistant's Wi-Fi pane is drawn: the pane's name in the blue bar with a bordered Close
+ * button, one inset group of white rows under a small grey heading, a grey footer under the group, and the one bar
+ * button that goes on (Next) in the top right, dimmed until there is a system to create.
  */
 @Composable
 private fun Files(state: SetupState, canCancel: Boolean, onPickFolder: () -> Unit, onPickSystem: () -> Unit,
@@ -177,47 +206,40 @@ private fun Files(state: SetupState, canCancel: Boolean, onPickFolder: () -> Uni
     val dark = Ios6.isDark()
     Ios6Page {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            Ios6NavBar("Device Files", start = {
-                if (canCancel) Ios6BarButton(label = "Close", onClick = onCancel)
-            })
+            Ios6NavBar("Device Files",
+                start = { if (canCancel) Ios6BarButton(label = "Close", onClick = onCancel) },
+                end = { Ios6BarButton(label = "Next", onClick = onCreate, enabled = state.system != null, tag = "setup_create") })
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-                Text("For a device prepared elsewhere, such as on a computer: its iOS system (.itbase) and, for the " +
-                    "iPod touch 1G and 2G and the original iPhone, its boot file.",
-                    Modifier.padding(top = 16.dp), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                SectionLabel("DEVICE FILES", top = 12.dp)
+                SectionLabel("DEVICE FILES", top = 20.dp)
                 // Only the iPod touch 1G and 2G and the original iPhone boot from a boot ROM; a system known to be for
                 // another device needs none.
                 val board = state.system?.board ?: ""
                 val rom = Bootrom.forBoard(board)
                 val romRow = board.isEmpty() || rom != null
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Ios6.cell(dark))) {
-                    FileRow(LtIcons.Folder, "Choose a folder", state.scanned ?: "Un1box finds the files in it",
-                        null, onPickFolder, "setup_folder", last = !romRow, action = true)
-                    FileRow(LtIcons.Layers, "iOS system", "Required · .itbase", state.system, onPickSystem, "setup_system",
-                        last = !romRow)
-                    if (romRow) FileRow(LtIcons.Chip, "Boot file",
-                        rom?.let { "Required · the ${it.label} boot ROM" }
-                            ?: "Required for iPod touch 1G and 2G, and the original iPhone · bootrom.bin",
-                        state.rom, onPickRom, "setup_rom", last = true)
+                SetupGroup(dark) {
+                    SetupRow(LtIcons.Folder, "Choose a Folder", state.scanned, false,
+                        onClick = onPickFolder, tag = "setup_folder", last = !romRow, chevron = true)
+                    SetupRow(LtIcons.File, "iOS System", state.system?.name, state.system != null,
+                        onClick = onPickSystem, tag = "setup_system", last = !romRow,
+                        placeholder = "Required · .itbase")
+                    if (romRow) SetupRow(LtIcons.Chip, "Boot File", state.rom?.name, state.rom != null,
+                        onClick = onPickRom, tag = "setup_rom", last = true,
+                        placeholder = rom?.let { "The ${it.label} boot ROM" } ?: "Required for iPod touch 1G and 2G")
                 }
-                if (state.system != null && state.rom == null && rom != null)
-                    Text("Without the boot file this device will not start; you can still add it now.",
-                        Modifier.padding(top = 6.dp, start = 2.dp), style = MaterialTheme.typography.bodySmall,
-                        color = if (dark) LtColors.Warning else Color(0xFF794A00))
+                SetupFooter(if (state.system != null && state.rom == null && rom != null)
+                    "Without the boot file this device will not start; you can still add it now."
+                    else "An iOS system prepared on a computer, such as on a Mac. The iPod touch 1G and 2G and the " +
+                        "original iPhone also need their boot file.",
+                    warn = state.system != null && state.rom == null && rom != null, dark = dark)
 
-                SectionLabel("NAME", top = 18.dp)
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Ios6.cell(dark))) {
+                SectionLabel("NAME", top = 22.dp)
+                SetupGroup(dark) {
                     OutlinedTextField(state.name, { if (fitsDeviceName(it)) state.name = it },
-                        Modifier.fillMaxWidth().padding(10.dp).testTag("setup_name"), singleLine = true,
-                        label = { Text("Name (optional)") }, placeholder = { Text("Named after the model and iOS version") })
+                        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp).testTag("setup_name"),
+                        singleLine = true, placeholder = { Text("Named after the model and iOS version") })
                 }
-                if (state.error.isNotEmpty())
-                    Text(state.error, Modifier.padding(top = 10.dp, start = 2.dp), style = MaterialTheme.typography.bodySmall,
-                        color = if (dark) MaterialTheme.colorScheme.error else Color(0xFFA32A20))
-                Spacer(Modifier.height(22.dp))
-                GradientButton("Create device", onCreate, enabled = state.system != null, tag = "setup_create")
-                Spacer(Modifier.height(6.dp))
+                if (state.error.isNotEmpty()) SetupFooter(state.error, warn = true, dark = dark)
+                Spacer(Modifier.height(10.dp))
                 GuideLink()
                 TextButton(onClick = onPrepare, modifier = Modifier.testTag("setup_prepare")) {
                     Text("Prepare from an IPSW instead")
@@ -228,31 +250,51 @@ private fun Files(state: SetupState, canCancel: Boolean, onPickFolder: () -> Uni
     }
 }
 
-/** A row of the device-files table: a lacquered glyph tile, the name, and a check or a chevron. */
+/** One inset group of the assistant's table: white paper, a rounded 10 pt outline, hairlines between its rows. */
 @Composable
-private fun FileRow(icon: ImageVector, title: String, hint: String, picked: PickedFile?, onPick: () -> Unit,
-                    tag: String, last: Boolean = false, action: Boolean = false) {
-    Row(Modifier.fillMaxWidth().ios6TableRow(separator = !last)
-        .clickable(onClick = onPick).padding(start = 10.dp, end = 12.dp, top = 8.dp, bottom = 8.dp).testTag(tag),
+private fun SetupGroup(dark: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Ios6.cell(dark))) { content() }
+}
+
+/**
+ * A row of that group, 44 pt tall: glyph, title, and either the chosen value in blue with a tick, or a grey
+ * placeholder with a chevron. iOS 6 puts the value on the right, never under the title.
+ */
+@Composable
+private fun SetupRow(icon: ImageVector, title: String, value: String?, chosen: Boolean, onClick: () -> Unit,
+                     tag: String, last: Boolean = false, chevron: Boolean = false, placeholder: String = "") {
+    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).ios6TableRow(separator = !last)
+        .clickable(onClick = onClick).padding(start = 10.dp, end = 10.dp).testTag(tag),
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(30.dp).ios6Lacquer(RoundedCornerShape(7.dp),
-            if (picked != null) Ios6.ButtonTop else Color(0xFFDCDCE1),
-            if (picked != null) Ios6.ButtonBottom else Color(0xFFB8B8BE),
-            if (picked != null) Ios6.ButtonEdge else Color(0xFF8E8E93)), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(17.dp), tint = if (picked != null) Color.White else Ios6.Ink)
+            if (chosen) Ios6.ButtonTop else Color(0xFFDCDCE1),
+            if (chosen) Ios6.ButtonBottom else Color(0xFFB8B8BE),
+            if (chosen) Ios6.ButtonEdge else Color(0xFF8E8E93)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(17.dp), tint = if (chosen) Color.White else Ios6.Ink)
         }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(picked?.name ?: hint, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                color = if (picked != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        // The chosen check and the chevron keep 4.5:1 on the white cell in both themes; the unpicked tile is silver,
-        // so its glyph is the dark ink rather than white.
-        if (picked != null) Icon(Icons.Filled.CheckCircle, "Chosen",
-            tint = if (Ios6.isDark()) Ios6.BlueLight else Ios6.Blue)
-        else if (!action) Ios6Chevron(color = if (Ios6.isDark()) Color(0xFF9A9AA0) else Color(0xFF6E6E76))
+        Spacer(Modifier.width(10.dp))
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1)
+        Spacer(Modifier.width(8.dp))
+        val ink = if (chosen) (if (Ios6.isDark()) Ios6.BlueLight else Ios6.Blue) else Color(0xFF8E8E93)
+        Text(value ?: placeholder, style = MaterialTheme.typography.bodyLarge.copy(color = ink),
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp))
+        if (chosen) Icon(Icons.Filled.Check, "Chosen", Modifier.padding(start = 5.dp).size(19.dp), tint = ink)
+        else if (chevron) Ios6Chevron(dark = Ios6.isDark(), color = if (Ios6.isDark()) Color(0xFF9A9AA0) else Color(0xFF6E6E76),
+            modifier = Modifier.padding(start = 5.dp))
     }
+}
+
+/** The small grey line under a group, where the assistant explains what the rows above it are for. */
+@Composable
+private fun SetupFooter(text: String, warn: Boolean = false, dark: Boolean = Ios6.isDark()) {
+    val color = when {
+        warn && dark -> LtColors.Warning
+        warn -> Color(0xFFA32A20)
+        dark -> Color(0xFF9A9AA1)
+        else -> Color(0xFF4C566A)
+    }
+    Text(text, Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 7.dp),
+        style = MaterialTheme.typography.labelMedium.copy(color = color))
 }
 
 @Composable
@@ -264,19 +306,17 @@ private fun GuideLink() {
     }) { Text("Where do I get these?") }
 }
 
-// ---------------------------------------------------------------- progress and done
-
-/** The page that holds the twelve-spoke spinner and the candy-striped bar while the device is made. */
+/** The pane that holds the twelve-spoke spinner and the candy-striped bar while the device is made. */
 @Composable
 private fun Creating(phase: String, progress: Float) {
     Ios6Page {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            Ios6NavBar("Preparing Device")
+            Ios6NavBar("Creating Device")
             Column(Modifier.weight(1f).fillMaxWidth().padding(32.dp),
                 verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 Ios6Spinner(Modifier.size(34.dp), color = if (Ios6.isDark()) Ios6.BlueLight else Ios6.BlueDeep)
                 Spacer(Modifier.height(20.dp))
-                Text("Creating your device", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+                Text("Creating Your Device", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(6.dp))
                 Text(phase.ifEmpty { "Copying files…" } + if (progress >= 0) " ${(progress * 100).toInt()}%" else "",
                     Modifier.testTag("setup_phase"), style = MaterialTheme.typography.bodyMedium,
@@ -291,28 +331,26 @@ private fun Creating(phase: String, progress: Float) {
     }
 }
 
-/** The finished page: one blue lacquered seal, the device's name, and the bar that starts it. */
+/** The assistant's last pane: a sentence or two, then the one button that starts the device. */
 @Composable
 private fun Done(name: String, timings: String, onFinish: (Boolean) -> Unit, onSaveLogs: () -> Unit, savingLogs: Boolean) {
     Ios6Page {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            Ios6NavBar("Device Ready", end = { Ios6BarButton(label = "Done", onClick = { onFinish(false) }) })
+            Ios6NavBar("Device Ready", end = { Ios6BarButton(label = "Start", onClick = { onFinish(true) }) })
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                .padding(horizontal = 26.dp, vertical = 30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(84.dp).ios6Lacquer(CircleShape, Ios6.ButtonTop, Ios6.ButtonBottom, Ios6.ButtonEdge),
-                    contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.CheckCircle, null, Modifier.size(46.dp), tint = Color.White)
-                }
-                Spacer(Modifier.height(20.dp))
-                Text("$name is ready", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-                Spacer(Modifier.height(8.dp))
-                Text("The first start takes longer while iOS sets itself up.", style = MaterialTheme.typography.bodyMedium,
+                .padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Spacer(Modifier.height(24.dp))
+                Text("Welcome to Un1box", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(10.dp))
+                Text("$name is ready. The first start takes longer while iOS sets itself up.",
+                    Modifier.padding(horizontal = 10.dp), style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-                Spacer(Modifier.height(28.dp))
-                GradientButton("Start it now", { onFinish(true) }, icon = LtIcons.Play, tag = "setup_launch")
-                TextButton(onClick = { onFinish(false) }, modifier = Modifier.padding(top = 6.dp)) { Text("Not now") }
+                Spacer(Modifier.height(26.dp))
+                GradientButton("Start It Now", { onFinish(true) }, icon = LtIcons.Play, tag = "setup_launch")
+                TextButton(onClick = { onFinish(false) }, modifier = Modifier.padding(top = 6.dp)) { Text("Not Now") }
                 if (timings.isNotEmpty()) StageTimes(timings)
-                TextButton(onClick = onSaveLogs, enabled = !savingLogs, modifier = Modifier.testTag("save_logs")) { Text("Save logs") }
+                TextButton(onClick = onSaveLogs, enabled = !savingLogs, modifier = Modifier.testTag("save_logs")) { Text("Save Logs") }
+                Spacer(Modifier.height(24.dp))
             }
         }
     }
@@ -324,7 +362,7 @@ private fun StageTimes(timings: String) {
     var open by remember { mutableStateOf(false) }
     val rows = timings.lines().mapNotNull { line -> line.split('\t').takeIf { it.size == 2 }?.let { it[0] to it[1] } }
     TextButton(onClick = { open = !open }, modifier = Modifier.padding(top = 24.dp).testTag("setup_details")) {
-        Text(if (open) "Hide details" else "Details")
+        Text(if (open) "Hide Details" else "Details")
     }
     if (open) Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
         for ((stage, seconds) in rows + ("Total" to "%.1f".format(rows.sumOf { it.second.toDoubleOrNull() ?: 0.0 }))) {

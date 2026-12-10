@@ -1,0 +1,148 @@
+diff --git a/hw/arm/s5l8940_iop.c b/hw/arm/s5l8940_iop.c
+--- a/hw/arm/s5l8940_iop.c
++++ b/hw/arm/s5l8940_iop.c
+@@ -147,6 +147,12 @@
+     uint32_t idx[IOP_ENDPOINTS];
+     QEMUTimer *irq_timer;       /* the AP's answer, a round trip after the doorbell */
+     uint64_t ops[0x20], pages;  /* IOP_TRACE statistics */
++    QEMUTimer *report_timer;    /* the progress line in the preparation's log */
++    uint64_t commands, last_commands, last_pages, bad_rows, unhandled;
++    uint32_t last_op;           /* the newest command, for a quiet report */
++    int last_ep;
++    int64_t last_cmd_ns;
++    int quiet_reports;
+     char *nand_path;            /* nand=: a directory for the page store, else it is in memory */
+     int fd[PPN_STORE_CHIPS][2]; /* the stores' files: a chip's STORE_PAGES and STORE_BOOT */
+     GHashTable *mem[PPN_STORE_CHIPS][2]; /* the in-memory stores: a chip's index -> record */
+@@ -243,6 +249,8 @@
+         }
+     }
+     IOP_LOG("start: firmware at 0x%" HWADDR_PRIx ", cnfg at 0x%x\n", fw, s->cfg);
++    fprintf(stderr, "iop: started at %.0f s, firmware 0x%" HWADDR_PRIx ", cnfg 0x%x\n",
++            qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) / 1e9, fw, s->cfg);
+     if (s->cfg) {
+         iop_dump("cnfg", s->cfg, 0x60);
+     }
+@@ -363,6 +371,47 @@
+     }
+ }
+ 
++#if defined(__linux__) && !defined(__BIONIC__)
++/* musl's <fcntl.h> leaves fallocate out; the wrapper is in every Linux libc. */
++extern int fallocate(int fd, int mode, off_t offset, off_t len);
++#endif
++#ifndef FALLOC_FL_KEEP_SIZE
++#define FALLOC_FL_KEEP_SIZE 0x01
++#endif
++#ifndef FALLOC_FL_PUNCH_HOLE
++#define FALLOC_FL_PUNCH_HOLE 0x02
++#endif
++
++/*
++ * What the IOP has done, in the preparation's log (firmwarekit's stderr), every 10 s of the
++ * machine's clock: a run that stops printing on the serial port shows here whether the guest still
++ * sends commands. A quiet phase is reported every 30 s, so a long format is told from a stall.
++ */
++static void iop_report(void *opaque)
++{
++    S5L8940IOPState *s = opaque;
++    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    bool moved = s->commands != s->last_commands || s->pages != s->last_pages;
++
++    if (!s->running) {
++        s->quiet_reports = 0;
++    } else if (moved) {
++        fprintf(stderr, "iop: %.0f s, %" PRIu64 " commands, %" PRIu64 " pages; read %" PRIu64
++                " write %" PRIu64 " erase %" PRIu64 ", %" PRIu64 " bad rows, %" PRIu64 " unhandled\n",
++                now / 1e9, s->commands, s->pages, s->ops[FMI_OP_READ_MULTIPLE],
++                s->ops[FMI_OP_WRITE_MULTIPLE], s->ops[FMI_OP_ERASE_MULTIPLE], s->bad_rows, s->unhandled);
++        s->quiet_reports = 0;
++    } else if (++s->quiet_reports % 3 == 0) {
++        fprintf(stderr, "iop: quiet for %.0f s at %" PRIu64 " commands, %" PRIu64 " pages; "
++                "nothing since %.0f s (last op 0x%x on endpoint %d)\n",
++                (now - (s->last_cmd_ns ? s->last_cmd_ns : now)) / 1e9, s->commands, s->pages,
++                s->last_cmd_ns / 1e9, s->last_op, s->last_ep);
++    }
++    s->last_commands = s->commands;
++    s->last_pages = s->pages;
++    timer_mod(s->report_timer, now + 10 * NANOSECONDS_PER_SECOND);
++}
++
+ /*
+  * Erase a block. On a file store a block's 128 records are 257 x 4 KiB, so on macOS the range is
+  * punched out of the sparse file (reads as erased) rather than written with a megabyte of zeros:
+@@ -389,6 +438,19 @@
+     }
+ #endif
+ 
++#ifdef __linux__
++    /*
++     * A block that has been written is not a hole any more: free its bytes so a hole reads erased
++     * again, as the macOS F_PUNCHHOLE below does. Without it the erase wrote 4 MiB of zeros for the
++     * block, so the FTL's format of the whole device put 18 GB into the store: many minutes of host
++     * I/O, and the phone's free space with it.
++     */
++    if (s->fd[chip][STORE_PAGES] >= 0 &&
++        fallocate(s->fd[chip][STORE_PAGES], FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE,
++                  off, end - off) == 0) {
++        return;
++    }
++#endif
+ #ifdef F_PUNCHHOLE
+     if (s->fd[chip][STORE_PAGES] >= 0) {
+         struct fpunchhole hole = {
+@@ -670,6 +732,11 @@
+ 
+         if (!ppn_row_ok(row)) {
+             IOP_LOG("ppn op 0x%x: page %u row 0x%x outside the device\n", op, i, row);
++            if (++s->bad_rows <= 8) {
++                fprintf(stderr, "iop: page %u row 0x%x is outside the media (cau %u, block %u, "
++                        "page %u); the command names a chip the store does not have\n",
++                        i, row, row >> 19, (row >> 8) & 0x7ff, row & 0xff);
++            }
+             status = PPN_STATUS_READY | PPN_STATUS_FAIL;
+         } else if (op == FMI_OP_ERASE_MULTIPLE) {
+             store_erase_block(s, chip, row);
+@@ -725,6 +792,10 @@
+     if (op < ARRAY_SIZE(s->ops)) {
+         s->ops[op]++;
+     }
++    s->commands++;
++    s->last_op = op;
++    s->last_ep = h;
++    s->last_cmd_ns = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+     if (iop_trace() && !(++s->ops[0] % 200)) {
+         IOP_LOG("stats %.3fs: %" PRIu64 " commands, %" PRIu64 " pages; read %" PRIu64 " write %" PRIu64
+                 " erase %" PRIu64 "\n", qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) / 1e9, s->ops[0], s->pages,
+@@ -773,6 +844,11 @@
+         fmi_read_cau_bbt(s, cmd);
+         break;
+     default:
++        /* The kext waits for this command's completion; name the opcode it uses. */
++        if (++s->unhandled <= 16) {
++            fprintf(stderr, "iop: unhandled opcode 0x%x on endpoint %d; the guest's command is "
++                    "refused (hw/arm/s5l8940_iop.c)\n", op, h);
++        }
+         st32(cmd + FMI_STATUS, FMI_STATUS_UNIMPLEMENTED);
+         break;
+     }
+@@ -910,6 +986,8 @@
+         }
+     }
+     s->irq_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, iop_answer, s);
++    s->report_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, iop_report, s);
++    timer_mod(s->report_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + 10 * NANOSECONDS_PER_SECOND);
+     memory_region_init_io(&s->iomem, OBJECT(dev), &iop_ops, s, "s5l8940.iop", IOP_REG_SIZE);
+     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
+     s5l8940_aic_set_ipid_handler(s->aic, iop_ipid, s);
+@@ -926,6 +1004,10 @@
+     if (s->irq_timer) {
+         timer_del(s->irq_timer);
+     }
++    if (s->report_timer) {
++        timer_del(s->report_timer);
++        timer_mod(s->report_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + 10 * NANOSECONDS_PER_SECOND);
++    }
+ }
+ 
+ static const Property iop_properties[] = {

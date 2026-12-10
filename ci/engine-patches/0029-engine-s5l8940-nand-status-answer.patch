@@ -1,0 +1,106 @@
+diff --git a/hw/arm/s5l8940_iop.c b/hw/arm/s5l8940_iop.c
+--- a/hw/arm/s5l8940_iop.c
++++ b/hw/arm/s5l8940_iop.c
+@@ -101,9 +101,13 @@
+ #define PPN_ENTRY_CE_IDX    8
+ #define PPN_ENTRY_STATUS    10
+ #define PPN_CMD_MAX_PAGES   256
+-/* PPN operation status: ready, the page read erased, general error (H2fmi_ppn.c read_bootpage, 0x6220). */
++/*
++ * PPN operation status: ready, the page read erased, general error (H2fmi_ppn.c read_bootpage, 0x6220).
++ * AppleSwissPPNFTL accepts 0x40, 0x42-0x45, 0x49, 0x51 and 0xc1 and calls anything else unidentified; an
++ * erased page reads 0x49 (ready and clean), so "clean" is 0x09 and not a bare 0x08.
++ */
+ #define PPN_STATUS_READY    0x40
+-#define PPN_STATUS_CLEAN    0x08
++#define PPN_STATUS_CLEAN    0x09
+ #define PPN_STATUS_FAIL     0x01
+ #define FMI_STATUS_OK       1
+ #define FMI_STATUS_BLANK    2
+@@ -141,6 +145,7 @@
+     bool running;
+     uint32_t cfg;               /* physical address of the 'cnfg' block, 0 until found */
+     uint32_t idx[IOP_ENDPOINTS];
++    QEMUTimer *irq_timer;       /* the AP's answer, a round trip after the doorbell */
+     uint64_t ops[0x20], pages;  /* IOP_TRACE statistics */
+     char *nand_path;            /* nand=: a directory for the page store, else it is in memory */
+     int fd[PPN_STORE_CHIPS][2]; /* the stores' files: a chip's STORE_PAGES and STORE_BOOT */
+@@ -366,6 +371,23 @@
+ static void store_erase_block(S5L8940IOPState *s, int chip, uint32_t row)
+ {
+     uint32_t first = row & ~(PPN_PAGES_PER_BLOCK - 1);
++    off_t off = (off_t)first * store_rec[STORE_PAGES];
++    off_t end = off + (off_t)PPN_PAGES_PER_BLOCK * store_rec[STORE_PAGES];
++
++#ifdef SEEK_DATA
++    /*
++     * Nothing of the block was ever written (a hole, which reads erased): the FTL's first format
++     * erases every block of the media, and writing out 4 MiB of zeros for each of them is minutes of
++     * host I/O and gigabytes on disk. One seek tells.
++     */
++    if (s->fd[chip][STORE_PAGES] >= 0) {
++        off_t data = lseek(s->fd[chip][STORE_PAGES], off, SEEK_DATA);
++
++        if (data < 0 ? errno == ENXIO : data >= end) {
++            return;
++        }
++    }
++#endif
+ 
+ #ifdef F_PUNCHHOLE
+     if (s->fd[chip][STORE_PAGES] >= 0) {
+@@ -681,6 +703,7 @@
+         }
+     }
+     st8(pc + PPN_CMD_STATUS, all);
++    st32(cmd + 0x64, all);                      /* the firmware's copy of the overall status */
+     st32(cmd + FMI_STATUS, FMI_STATUS_OK);
+ }
+ 
+@@ -789,6 +812,19 @@
+     return any;
+ }
+ 
++/*
++ * The AP's completion interrupt, raised a little after the doorbell. A real IOP takes its round trip;
++ * raising it inside the store that rang the doorbell interrupts the kext before it has finished
++ * posting, and the FTL's format then hangs after a few thousand commands, waiting for a completion
++ * it already missed.
++ */
++static void iop_answer(void *opaque)
++{
++    S5L8940IOPState *s = opaque;
++
++    s5l8940_aic_sw_set(s->aic, IOP_AP_VECTOR, true);
++}
++
+ static void iop_ipid(void *opaque, int vector)
+ {
+     S5L8940IOPState *s = opaque;
+@@ -801,7 +837,7 @@
+     }
+     s5l8940_aic_sw_set(s->aic, vector, false);     /* the IOP takes its doorbell */
+     if (s->running && s->cfg && iop_service(s)) {
+-        s5l8940_aic_sw_set(s->aic, IOP_AP_VECTOR, true);
++        timer_mod(s->irq_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + 100 * 1000);
+     }
+ }
+ 
+@@ -873,6 +909,7 @@
+             }
+         }
+     }
++    s->irq_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, iop_answer, s);
+     memory_region_init_io(&s->iomem, OBJECT(dev), &iop_ops, s, "s5l8940.iop", IOP_REG_SIZE);
+     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
+     s5l8940_aic_set_ipid_handler(s->aic, iop_ipid, s);
+@@ -886,6 +923,9 @@
+     memset(s->idx, 0, sizeof(s->idx));
+     s->running = false;
+     s->cfg = 0;
++    if (s->irq_timer) {
++        timer_del(s->irq_timer);
++    }
+ }
+ 
+ static const Property iop_properties[] = {

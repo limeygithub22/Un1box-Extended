@@ -209,11 +209,23 @@ fn run_wait(
     let mut asked: Option<Instant> = None;
     let mut marker_at: Option<Instant> = None;
     let mut deadline: Option<Instant> = None;
+    // The guest's own progress: the serial log's size. A long format (the 4S writes every block of 18 GB of PPN
+    // media) prints for far longer than any run without output needs, so the timeout counts quiet time, and a run
+    // that is still printing gets up to four times its timeout.
+    let mut serial_bytes = 0u64;
+    let mut last_output = start;
+    let mut extending = false;
+    let hard_deadline = start + Duration::from_secs_f64(timeout * 4.0);
     let status = loop {
         if let Some(status) = child.try_wait()? {
             break status;
         }
         std::thread::sleep(Duration::from_millis(500));
+        let bytes = std::fs::metadata(serial).map(|m| m.len()).unwrap_or(0);
+        if bytes > serial_bytes {
+            serial_bytes = bytes;
+            last_output = Instant::now();
+        }
         if let Ok(e) = failed_rx.try_recv() {
             terminate(&mut child);
             let _ = child.wait();
@@ -233,7 +245,17 @@ fn run_wait(
                 marker_at = Some(Instant::now());
             }
         }
-        let timeout_done = start.elapsed().as_secs_f64() > timeout;
+        // A guest that is still printing is still working: only its last output starts the timeout.
+        let timeout_done = last_output.elapsed().as_secs_f64() > timeout || Instant::now() > hard_deadline;
+        if !extending && last_output.elapsed().as_secs_f64() <= timeout && start.elapsed().as_secs_f64() > timeout {
+            extending = true;
+            log(&format!(
+                "one-shot: {} bytes of serial output so far; still printing after {:.0} s, waiting up to {:.0} s",
+                serial_bytes,
+                start.elapsed().as_secs_f64(),
+                (hard_deadline - start).as_secs_f64()
+            ));
+        }
         if let (Some(delay), Some(at)) = (powerdown, marker_at)
             && at.elapsed() >= delay
             && asked.is_none_or(|t| t.elapsed() >= Duration::from_secs(60))

@@ -535,11 +535,23 @@ impl Board for K48Board {
             c.log(line);
         }
         if !(r.exited && text.contains(KEYBAG_DONE)) {
+            // The last line the guest printed says how far it got: the 4S formats its blank PPN media before
+            // it_keybag runs, and a stalled FTL shows only as a serial log that stopped growing.
+            let last = text
+                .lines()
+                .rev()
+                .find(|l| !l.trim().is_empty())
+                .map(|l| l.trim().chars().take(160).collect::<String>())
+                .unwrap_or_else(|| "nothing".into());
             let why = text
                 .lines()
                 .find_map(|l| l.find("panic(").map(|i| l[i..].chars().take(160).collect::<String>()))
                 .unwrap_or_else(|| if r.exited { "halted without the keybag" } else { "no halt" }.to_string());
-            return Err(Error { code: Code::OneshotFailed, message: format!("keybag boot: {why}"), piece: None });
+            return Err(Error {
+                code: Code::OneshotFailed,
+                message: format!("keybag boot: {why} after {} s (last serial line: {last})", r.seconds as i64),
+                piece: None,
+            });
         }
         if !before.written(&nor, &c.nand)? {
             let message = if nor.is_some() {

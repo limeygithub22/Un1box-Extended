@@ -122,6 +122,18 @@ fn last_line(bytes: &[u8]) -> String {
         .unwrap_or_else(|| "nothing".into())
 }
 
+/// The last `max` lines of the guest's serial output that have text, oldest first.
+fn last_lines(bytes: &[u8], max: usize) -> Vec<String> {
+    let text = latin1(bytes);
+    let mut lines: Vec<String> = text
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| l.trim_end_matches('\r').chars().take(200).collect())
+        .collect();
+    let skip = lines.len().saturating_sub(max);
+    lines.split_off(skip)
+}
+
 /// Whether `pattern` (a regular expression of the few forms the recipes use: literal text with `\s*` between
 /// words, as FTL_Open\s*\[OK\]) matches `text`.
 fn pattern_matches(text: &str, pattern: &str) -> bool {
@@ -251,7 +263,7 @@ fn run_wait(
         if bytes > serial_bytes {
             // Keep the newest words here too: a serial file that is rewritten (QEMU opens `file:` afresh on a machine
             // reset) is empty when the run ends, and then the log can't say where the guest stopped.
-            if let Some(tail) = read_tail(serial, 8 * 1024) {
+            if let Some(tail) = read_tail(serial, 16 * 1024) {
                 recent = tail;
             }
             serial_bytes = bytes;
@@ -312,6 +324,10 @@ fn run_wait(
                     timeout,
                     last_line(&recent)
                 ));
+                // What the guest said last: a stop in the NAND's format shows here, not on the console.
+                for line in last_lines(&recent, 40) {
+                    log(&format!("one-shot: serial| {line}"));
+                }
             }
             terminate(&mut child); // the helper quits QEMU, which flushes the NAND and NOR
             deadline = Some(Instant::now() + Duration::from_secs(60));

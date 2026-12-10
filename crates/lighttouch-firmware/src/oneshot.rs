@@ -94,7 +94,32 @@ pub struct OneShot {
 }
 
 fn read_latin1(path: &Path) -> String {
-    std::fs::read(path).map(|b| b.iter().map(|&c| c as char).collect()).unwrap_or_default()
+    std::fs::read(path).map(|b| latin1(&b)).unwrap_or_default()
+}
+
+fn latin1(bytes: &[u8]) -> String {
+    bytes.iter().map(|&c| c as char).collect()
+}
+
+/// The last `max` bytes of `path`, so a serial log that is rewritten or emptied still says how far the guest got.
+fn read_tail(path: &Path, max: u64) -> Option<Vec<u8>> {
+    use std::io::{Seek, SeekFrom};
+    let len = std::fs::metadata(path).ok()?.len();
+    let mut file = std::fs::File::open(path).ok()?;
+    file.seek(SeekFrom::Start(len.saturating_sub(max))).ok()?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).ok()?;
+    Some(bytes)
+}
+
+/// The last line of the guest's serial output that has text, for a failure message (`nothing` if it has none).
+fn last_line(bytes: &[u8]) -> String {
+    latin1(bytes)
+        .lines()
+        .rev()
+        .find(|l| !l.trim().is_empty())
+        .map(|l| l.trim().chars().take(200).collect::<String>())
+        .unwrap_or_else(|| "nothing".into())
 }
 
 /// Whether `pattern` (a regular expression of the few forms the recipes use: literal text with `\s*` between
@@ -215,6 +240,7 @@ fn run_wait(
     let mut serial_bytes = 0u64;
     let mut last_output = start;
     let mut extending = false;
+    let mut recent: Vec<u8> = Vec::new();
     let hard_deadline = start + Duration::from_secs_f64(timeout * 4.0);
     let status = loop {
         if let Some(status) = child.try_wait()? {
@@ -223,8 +249,16 @@ fn run_wait(
         std::thread::sleep(Duration::from_millis(500));
         let bytes = std::fs::metadata(serial).map(|m| m.len()).unwrap_or(0);
         if bytes > serial_bytes {
+            // Keep the newest words here too: a serial file that is rewritten (QEMU opens `file:` afresh on a machine
+            // reset) is empty when the run ends, and then the log can't say where the guest stopped.
+            if let Some(tail) = read_tail(serial, 8 * 1024) {
+                recent = tail;
+            }
             serial_bytes = bytes;
             last_output = Instant::now();
+        } else if bytes < serial_bytes {
+            log(&format!("one-shot: the serial log went from {serial_bytes} to {bytes} bytes"));
+            serial_bytes = bytes;
         }
         if let Ok(e) = failed_rx.try_recv() {
             terminate(&mut child);
@@ -271,6 +305,14 @@ fn run_wait(
         }
         if !stopping && ((marker && powerdown.is_none()) || timeout_done) {
             stopping = true;
+            if timeout_done {
+                log(&format!(
+                    "one-shot: quiet for {:.0} s of {:.0} s; last serial line: {}",
+                    last_output.elapsed().as_secs_f64(),
+                    timeout,
+                    last_line(&recent)
+                ));
+            }
             terminate(&mut child); // the helper quits QEMU, which flushes the NAND and NOR
             deadline = Some(Instant::now() + Duration::from_secs(60));
         }
@@ -307,7 +349,11 @@ fn run_wait(
         r.seconds,
         r.exit_code
     ));
-    Ok((r, read_latin1(serial)))
+    let mut text = read_latin1(serial);
+    if text.trim().is_empty() && !recent.is_empty() {
+        text = latin1(&recent);
+    }
+    Ok((r, text))
 }
 
 // ---- `firmwarekit oneshot`: the engine in this process

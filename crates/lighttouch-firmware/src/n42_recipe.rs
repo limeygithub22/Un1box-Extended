@@ -122,7 +122,7 @@ impl N42Board {
         let ident = self.ident()?;
         let layout = A6StorageLayout::standard();
         let work = &c.work;
-        let stream = a6_restore::stage(&vols.system, &vols.data, work, &layout)?;
+        let stream = a6_restore::stage(&vols.system, &vols.data, work, layout.media_bytes, layout.system_offset, layout.data_offset, &layout.partition_table())?;
         a6nand::create(&c.nand)?;
         let plan = self.records()?.join("activation-plan.plist");
         let inputs = a6_restore::BundleInputs {

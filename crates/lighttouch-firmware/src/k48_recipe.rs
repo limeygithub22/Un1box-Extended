@@ -16,7 +16,7 @@ use crate::hfs::{Editor, Volume};
 use crate::oneshot::{self, Helper, OneShot};
 use crate::system_edits::{self, helpers};
 use crate::identity::UnitIdentity;
-use crate::{files, k48iboot, k48nand, kboot, n94nand, rootfs_patch, sandbox_patch};
+use crate::{a6_restore, files, k48iboot, k48nand, kboot, n94nand, rootfs_patch, sandbox_patch};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -188,6 +188,118 @@ impl K48Board {
         let config = boot::ipad(&d, hardware, &format!("file:{}", serial.display()));
         oneshot::run(self.helper.as_ref().ok_or_else(|| filled("the helper"))?, &config.argv, serial, stop, None, self.oneshot_timeout, &|l| c.log(l), None)
     }
+
+    /// The iPhone 4S install boot: stage an A6DI stream from the prepared volumes, build an install ramdisk out of
+    /// the IPSW's Update ramdisk with it_initialize as restored_external, and run it as the restore boot (nand-enable-
+    /// reformat=1, since the 4S has no NOR). it_initialize writes the stream through the guest's disk driver, formats
+    /// Data, makes the system keybag, seeds Data and the MobileGestalt cache, and halts (A6RESTORE DONE).
+    pub fn keybag_n94_install(&mut self, c: &mut Context) -> Result<()> {
+        let built = self.built.as_ref().ok_or_else(|| filled("the volumes"))?;
+        let mbr_path = self.mbr.clone().ok_or_else(|| filled("the MBR"))?;
+        let mbr_bytes = read(&mbr_path)?;
+        let parts = k48nand::partitions(&mbr_bytes);
+        let system_offset = parts[0].lba as u64 * 4096;
+        let data_offset = parts[1].lba as u64 * 4096;
+        let media_bytes: u64 = 16_000_000_000;
+
+        self.ramdisk = Some(a6_restore::RESTORE_RAMDISK.to_string());
+        let stream = a6_restore::stage(&built.system, &built.data, &c.work, media_bytes, system_offset, data_offset, &mbr_bytes)?;
+
+        let ident = self.ident.as_ref().ok_or_else(|| filled("the identity"))?;
+        let plan_path = c.work.join("activation-plan.plist");
+        let activation_plan = if plan_path.is_file() { Some(plan_path.as_path()) } else { None };
+        let mg = c.o.guest_tools.join("it_mobilegestalt");
+        let mobile_gestalt = if mg.is_file() { Some(mg.as_path()) } else { None };
+        let inputs = a6_restore::BundleInputs {
+            decrypted: c.decrypted()?,
+            initializer: &c.o.guest_tools.join("it_initialize"),
+            mobile_gestalt,
+            factory_format: true,
+            data_seed: &built.data,
+            seed_base_system: &built.system,
+            activation_plan,
+            guest_assets_system: &built.system,
+            work: &c.work,
+            identity: ident,
+        };
+        let mut staged = a6_restore::write_bundle(&inputs, c.now, &|l| c.log(l))?;
+        staged.stream = stream;
+
+        let kernel = std::fs::read(c.dec_file("kernelcache.mach")?)?;
+        let normal_kernel = match crate::a6_assets::prepare(&kernel, &built.system, None) {
+            Ok(prep) => crate::a6_assets::knowing_amfid(&prep.kernel, &prep.assets).unwrap_or_else(|_| kernel.clone()),
+            Err(_) => kernel.clone(),
+        };
+        let args = format!("{} rd=disk0s1", boot_args(c.cydia.is_some()));
+        kboot::write_rooted(
+            c.decrypted()?,
+            &c.file("kboot.bin"),
+            ident,
+            &args,
+            None,
+            Some(&normal_kernel),
+            Some("disk0s1"),
+        )?;
+
+        let _ = std::fs::remove_file(&built.system);
+        let _ = std::fs::remove_file(&built.data);
+
+        let mut options = self.machine_options();
+        options.insert("restore-image".to_string(), staged.stream.to_string_lossy().into_owned());
+
+        let serial = c.work.join("restore.log");
+        let kboot_restore = staged.kboot_restore.clone();
+        let boot = IPadBoot::Kernel {
+            image: kboot_restore.to_string_lossy().into_owned(),
+            writable_nor: None,
+        };
+        let d = boot::IPad {
+            boot,
+            nand: c.nand.to_string_lossy().into_owned(),
+            overlay: None,
+            die_id: Some(self.die_id()),
+            wifi: true,
+            machine_options: options,
+        };
+        let hardware = self.hardware.as_ref().ok_or_else(|| filled("the board's hardware"))?;
+        let config = boot::ipad(&d, hardware, &format!("file:{}", serial.display()));
+        let restore_timeout = 7200.0;
+        let (r, text) = oneshot::run(
+            self.helper.as_ref().ok_or_else(|| filled("the helper"))?,
+            &config.argv,
+            &serial,
+            None,
+            None,
+            restore_timeout,
+            &|l| c.log(l),
+            None,
+        )?;
+        for line in text.lines().filter(|l| l.contains("A6RESTORE") || l.contains("it_keybag:")) {
+            c.log(line);
+        }
+        if !(r.exited && text.contains(a6_restore::RESTORE_DONE) && text.contains(a6_restore::KEYBAG_DONE)) {
+            let why = text
+                .lines()
+                .find_map(|line| {
+                    ["A6RESTORE FAIL", "it_keybag: FAILED", "panic("]
+                        .iter()
+                        .find_map(|m| line.find(m).map(|i| line[i..].chars().take(160).collect::<String>()))
+                })
+                .unwrap_or_else(|| {
+                    if r.exited {
+                        format!("halted without the keybag (exit {})", r.exit_code)
+                    } else {
+                        format!("no halt after {} s", r.seconds as i64)
+                    }
+                });
+            return Err(Error::new(Code::OneshotFailed, format!("restore boot: {why}")));
+        }
+        for n in [a6_restore::STREAM, a6_restore::RESTORE_RAMDISK, a6_restore::KBOOT_RESTORE] {
+            let _ = std::fs::remove_file(c.work.join(n));
+        }
+        self.ramdisk = Some(a6_restore::RESTORE_RAMDISK.to_string());
+        Ok(())
+    }
 }
 
 /// The ramdisk the keybag one-shot boots: the build's own Update (else Restore) ramdisk out of the decrypt cache.
@@ -346,6 +458,16 @@ impl Board for K48Board {
         let helper = c.o.helper.clone();
         self.hardware = Some(helper.hardware(self.board)?);
         self.helper = Some(helper);
+        if self.board == Hardware::N94 {
+            let missing: Vec<&str> = ["it_initialize", "it_mobilegestalt"]
+                .iter()
+                .copied()
+                .filter(|n| !c.o.guest_tools.join(n).is_file())
+                .collect();
+            if !missing.is_empty() {
+                return Err(crate::internal!("--guest-tools {} lacks {}", c.o.guest_tools.display(), missing.join(", ")));
+            }
+        }
         Ok(())
     }
 
@@ -463,7 +585,7 @@ impl Board for K48Board {
         let built = self.built.as_ref().ok_or_else(|| filled("the volumes"))?;
         // The 4S's IOP serves PPN media (16 KiB pages, 64 bytes of meta, 256 pages a block), and its kernel formats
         // the FTL itself on the keybag boot, so the store is left blank in that geometry. A K48 store would put
-        // every page where the 4S's driver never looks.
+        // every page where the 4S's driver never looks. The volumes are kept for the install boot that follows.
         if self.board == Hardware::N94 {
             n94nand::create(&c.nand)?;
             c.log(&format!(
@@ -473,8 +595,6 @@ impl Board for K48Board {
                 n94nand::PAGES_PER_BLOCK,
                 n94nand::PAGE_BYTES
             ));
-            let _ = std::fs::remove_file(&built.system);
-            let _ = std::fs::remove_file(&built.data);
             return Ok(());
         }
         let kc = c.dec_file("kernelcache.mach")?;
@@ -505,6 +625,9 @@ impl Board for K48Board {
     /// 4.x data protection: effaceable + system keybag from the IPSW's own Update ramdisk, booted once as md0 on the
     /// store + NOR with it_keybag as restored_external. One attempt: a panic fails the preparation.
     fn keybag(&mut self, c: &mut Context) -> Result<()> {
+        if self.board == Hardware::N94 {
+            return self.keybag_n94_install(c);
+        }
         let nor = self.nor_path(c);
         if !self.iboot {
             if let Some(nor) = &nor {
@@ -565,6 +688,8 @@ impl Board for K48Board {
         let _ = std::fs::remove_file(&kboot);
         Ok(())
     }
+
+    // (keybag_n94_install moved to impl K48Board below)
 
     /// Boots the store until the guest halts (it_seal); the clean halt writes the FTL context. No check boot after it:
     /// the lock's hashes are the sanity check, and a bad seal fails the device's first start.

@@ -9,7 +9,6 @@
 //! and returns `Staged`. The parent must boot `Staged.kboot_restore` on `nand/` and require
 //! `A6RESTORE DONE` + `it_keybag: effaceable formatted, system keybag created`.
 use crate::a6_assets;
-use crate::a6_storage::A6StorageLayout;
 use crate::codesign;
 use crate::error::Result;
 use crate::hfs::{Editor, Volume};
@@ -119,22 +118,37 @@ fn allocation(path: &Path, bytes: u64) -> Result<Allocation> {
     Ok(Allocation { bitmap, blocks })
 }
 
-/// `A6DI` v1 initial stream: header, 4096-byte MBR, then records of allocated blocks. Every record
-/// is offset + length + CRC-32 + bytes; records are at most 64 KiB.
-pub fn write_initial(system: &Path, data: &Path, output: &Path, layout: &A6StorageLayout) -> Result<()> {
+/// `A6DI` v1 initial stream: header, a 4096-byte partition table (the MBR), then records of allocated blocks.
+/// Every record is offset + length + CRC-32 + bytes; records are at most 64 KiB. `media_bytes` is the disk's total
+/// size, `system_offset`/`data_offset` where the two volumes sit on it, and `mbr` is the partition table written
+/// as sector 0 (its length must be 4096). The two volume files must be non-empty and fit in the media.
+pub fn write_initial(
+    system: &Path,
+    data: &Path,
+    output: &Path,
+    media_bytes: u64,
+    system_offset: u64,
+    data_offset: u64,
+    mbr: &[u8],
+) -> Result<()> {
     if output.exists() {
         return Err(invalid("output already exists"));
     }
-    for (path, expected) in [(system, layout.system_bytes), (data, layout.data_bytes)] {
-        if std::fs::metadata(path)?.len() != expected {
-            return Err(invalid(&format!(
-                "prepared volume does not fill its partition: {}",
-                path.file_name().unwrap_or_default().to_string_lossy()
-            )));
-        }
+    if mbr.len() != 4096 {
+        return Err(invalid("partition table must be 4096 bytes"));
+    }
+    let system_bytes = std::fs::metadata(system)?.len();
+    let data_bytes = std::fs::metadata(data)?.len();
+    if system_bytes == 0 || data_bytes == 0 {
+        return Err(invalid("prepared volume is empty"));
+    }
+    if system_offset.checked_add(system_bytes).map_or(true, |e| e > media_bytes)
+        || data_offset.checked_add(data_bytes).map_or(true, |e| e > media_bytes)
+    {
+        return Err(invalid("prepared volume does not fit in the media"));
     }
     let mut runs: Vec<(u64, Vec<(u64, usize)>)> = Vec::new();
-    for (path, offset) in [(system, layout.system_offset), (data, layout.data_offset)] {
+    for (path, offset) in [(system, system_offset), (data, data_offset)] {
         let bytes = std::fs::metadata(path)?.len();
         let a = allocation(path, bytes)?;
         let mut list = Vec::new();
@@ -157,10 +171,10 @@ pub fn write_initial(system: &Path, data: &Path, output: &Path, layout: &A6Stora
     if records > 1_000_000 {
         return Err(invalid("too many initial restore records"));
     }
-    let table = layout.partition_table();
+    let table: Vec<u8> = mbr.to_vec();
     let mut header = b"A6DI".to_vec();
     append_u32(&mut header, 1);
-    append_u64(&mut header, layout.media_bytes);
+    append_u64(&mut header, media_bytes);
     append_u32(&mut header, records);
     append_u32(&mut header, 0);
     append_u64(&mut header, 0);
@@ -183,7 +197,7 @@ pub fn write_initial(system: &Path, data: &Path, output: &Path, layout: &A6Stora
             posio::read_exact_at(
                 &file,
                 bytes,
-                offset - if *offset >= layout.data_offset { layout.data_offset } else { layout.system_offset },
+                offset - if *offset >= data_offset { data_offset } else { system_offset },
             )?;
             let mut record = Vec::with_capacity(16 + len);
             append_u64(&mut record, *offset);
@@ -431,7 +445,9 @@ pub fn write_bundle(i: &BundleInputs<'_>, now: i64, log: &dyn Fn(&str)) -> Resul
     }
 
     let original_kernel = std::fs::read(dec.join("kernelcache.mach"))?;
-    let assets = a6_assets::prepare(&original_kernel, i.guest_assets_system, Some(&rd))?;
+    // a6_assets only knows the iOS 9/10 kernels; older builds (e.g. the 4S's iOS 5) keep the stock kernel.
+    let assets = a6_assets::prepare(&original_kernel, i.guest_assets_system, Some(&rd))
+        .unwrap_or_else(|_| a6_assets::Prepared { kernel: original_kernel.clone(), assets: Vec::new() });
     let mut restore_kernel = assets.kernel.clone();
     if i.factory_format {
         let version = plist::Value::from_reader(Cursor::new(
@@ -515,9 +531,17 @@ fn stage_seed(
 
 /// Stage the A6DI stream and return the restore boot inputs. N42Board::store calls this and stops:
 /// the parent boots `staged.kboot_restore` on `nand/`, then resumes with kboot.bin + seal.
-pub fn stage(system: &Path, data: &Path, work: &Path, layout: &A6StorageLayout) -> Result<PathBuf> {
+pub fn stage(
+    system: &Path,
+    data: &Path,
+    work: &Path,
+    media_bytes: u64,
+    system_offset: u64,
+    data_offset: u64,
+    mbr: &[u8],
+) -> Result<PathBuf> {
     let stream = work.join(STREAM);
-    write_initial(system, data, &stream, layout)?;
+    write_initial(system, data, &stream, media_bytes, system_offset, data_offset, mbr)?;
     Ok(stream)
 }
 
@@ -540,7 +564,7 @@ mod tests {
         crate::hfs::Editor::format(&system, l.system_bytes, "System", false, 1_700_000_000).unwrap();
         crate::hfs::Editor::format(&data, l.data_bytes, "Data", true, 1_700_000_000).unwrap();
         let stream = dir.join("initial.a6di");
-        write_initial(&system, &data, &stream, &l).unwrap();
+        write_initial(&system, &data, &stream, l.media_bytes, l.system_offset, l.data_offset, &l.partition_table()).unwrap();
         let (media, records) = inspect_stream(&stream).unwrap();
         assert_eq!(media, l.media_bytes);
         assert!(records > 1);

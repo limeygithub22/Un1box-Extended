@@ -77,7 +77,7 @@ internal fun SettingsScreen(host: GuestHost, onBack: () -> Unit) {
                     SwitchRow(LtIcons.Mic, "Microphone", "This phone's microphone becomes the device's input, for Voice Memos, Shazam and anything else that records; iOS asks inside the device the first time an app records. Android asks for the microphone permission when you turn this on",
                         host.microphone, "microphone_toggle") { host.useMicrophone(it) }
                     if (host.microphone && host.microphoneStatus.isNotEmpty()) Text(host.microphoneStatus,
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall, color = Ios6.InkSecondary,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp).testTag("microphone_status"))
                 }
                 SettingsGroup("Connection") {
@@ -125,7 +125,7 @@ internal fun SettingsScreen(host: GuestHost, onBack: () -> Unit) {
                         ChoiceRow(null, "Graph", OverlayGraph.entries, s.overlayGraph, { it.label }) { s.overlayGraph = it }
                         ChoiceRow(null, "Position", OverlayCorner.entries, s.overlayCorner, { it.glyph }, s.overlayCorner.label) { s.overlayCorner = it }
                         Column(Modifier.padding(start = 54.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)) {
-                            Text("Background", style = MaterialTheme.typography.bodyLarge)
+                            Text("Background", style = MaterialTheme.typography.bodyLarge, color = Color.White)
                             Slider(s.overlayOpacity, { s.overlayOpacity = it }, valueRange = 0f..0.9f)
                         }
                         SwitchRow(null, "Show in device view", "Also show it on the drawn device, not only in full screen", s.overlayInDeviceView) { s.overlayInDeviceView = it }
@@ -196,8 +196,8 @@ internal fun SwitchRow(icon: ImageVector?, title: String, subtitle: String?, che
             verticalAlignment = Alignment.CenterVertically) {
             RowIcon(icon)
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge)
-                subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                Text(title, style = MaterialTheme.typography.bodyLarge, color = Ios6.Ink)
+                subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Ios6.InkSecondary) }
             }
             if (info != null) IconButton(onClick = info) { Icon(LtIcons.Info, "About this setting", tint = MaterialTheme.colorScheme.primary) }
             else Spacer(Modifier.width(10.dp))
@@ -215,8 +215,8 @@ private fun <T> ChoiceRow(icon: ImageVector?, title: String, options: List<T>, s
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RowIcon(icon)
                 Column {
-                    Text(title, style = MaterialTheme.typography.bodyLarge)
-                    subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Text(title, style = MaterialTheme.typography.bodyLarge, color = Ios6.Ink)
+                    subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Ios6.InkSecondary) }
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -236,8 +236,8 @@ internal fun ActionRow(icon: ImageVector?, title: String, subtitle: String?, ena
             .padding(horizontal = 12.dp, vertical = 12.dp).alpha(alpha), verticalAlignment = Alignment.CenterVertically) {
             RowIcon(icon)
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge)
-                subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                Text(title, style = MaterialTheme.typography.bodyLarge, color = Ios6.Ink)
+                subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Ios6.InkSecondary) }
             }
             Ios6Chevron()
         }

@@ -15,6 +15,8 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -23,15 +25,26 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.shape.RoundedCornerShape
 
 internal enum class SetupStep { VIDEO, WELCOME, FILES, CREATING, DONE }
 /** A chosen file or folder; [board] is the prepared system's board when its device lock could be read. */
@@ -122,24 +135,89 @@ internal fun SetupWizard(state: SetupState, canCancel: Boolean, onPickFolder: ()
  */
 @Composable
 private fun Welcome(onPrepare: () -> Unit, onImport: () -> Unit, onFiles: () -> Unit) {
-    Ios6SetupPage {
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp)) {
-            Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp),
-                verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+    val fabric = ImageBitmap.imageResource(R.drawable.ios6_linen)
+    val fabricBrush = remember(fabric) { ShaderBrush(ImageShader(fabric, TileMode.Repeated, TileMode.Repeated)) }
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().drawBehind {
+            drawRect(fabricBrush)
+            // Crosshatch linen: fine vertical and horizontal strokes over the fabric.
+            val step = 4.dp.toPx()
+            var x = 0f
+            while (x < size.width) {
+                drawLine(Color.White.copy(alpha = 0.045f), Offset(x, 0f), Offset(x, size.height), 1f)
+                x += step
+            }
+            var y = 0f
+            while (y < size.height) {
+                drawLine(Color.Black.copy(alpha = 0.06f), Offset(0f, y), Offset(size.width, y), 1f)
+                y += step
+            }
+            // Subtle centre radial highlight.
+            drawRect(Brush.radialGradient(
+                colors = listOf(Color.White.copy(alpha = 0.09f), Color.Transparent),
+                center = Offset(size.width / 2f, size.height * 0.42f),
+                radius = size.maxDimension * 0.55f))
+        })
+        // Status bar: solid black band behind the system icons.
+        Box(Modifier.align(Alignment.TopCenter).fillMaxWidth()
+            .windowInsetsTopHeight(WindowInsets.statusBars).background(Color.Black))
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(horizontal = 20.dp)) {
+            Spacer(Modifier.weight(1f))
+            Column(Modifier.fillMaxWidth().offset(y = (-35).dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Un1box", style = MaterialTheme.typography.displayMedium.copy(
-                    color = Setup6.Text, fontWeight = FontWeight.Light, fontSize = 40.sp))
-                Spacer(Modifier.height(12.dp))
+                    color = Setup6.Text, fontWeight = FontWeight.Light, fontSize = 52.sp,
+                    shadow = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 2f), 4f)))
+                Spacer(Modifier.height(8.dp))
                 Text("Classic iPod touch and iPhone software, on this phone.",
                     style = MaterialTheme.typography.bodyLarge.copy(color = Setup6.TextDim, fontSize = 15.sp),
                     textAlign = TextAlign.Center)
             }
-            Ios6SetupSlider(onPrepare, Modifier.testTag("setup_start"))
-            Spacer(Modifier.height(18.dp))
-            Ios6SetupLink("Import from another phone or computer", onImport, Modifier.testTag("setup_import"))
-            Spacer(Modifier.height(6.dp))
-            Ios6SetupLink("I already have the device files", onFiles, Modifier.testTag("setup_advanced"))
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.weight(2f))
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                WelcomeLinkButton("Import from another phone or computer", onImport, Modifier.testTag("setup_import"))
+                WelcomeLinkButton("I already have the device files", onFiles, Modifier.testTag("setup_advanced"))
+            }
+            Spacer(Modifier.height(90.dp))
         }
+        val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        // Full-width dark glossy dock pinned to the bottom edge, behind the gesture bar.
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            .height(74.dp + bottomInset)
+            .drawBehind {
+                drawRect(Brush.verticalGradient(
+                    0f to Color(0xFF4A4C4F),
+                    0.5f to Color(0xFF4A4C4F),
+                    0.5f to Color(0xFF151517),
+                    1f to Color(0xFF151517)))
+                drawLine(Color.White.copy(alpha = 0.32f), Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
+                drawRect(Brush.verticalGradient(
+                    0f to Color.White.copy(alpha = 0.10f),
+                    0.25f to Color.Transparent,
+                    1f to Color.Black.copy(alpha = 0.25f)))
+            }
+            .padding(start = 0.dp, top = 10.dp, end = 0.dp, bottom = bottomInset + 10.dp)) {
+            Ios6SetupSlider(onPrepare, Modifier.testTag("setup_start").fillMaxWidth())
+        }
+    }
+}
+
+/** A dark two-tone glossy rounded button, used for the welcome screen's two links. */
+@Composable
+private fun WelcomeLinkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp))
+        .drawBehind {
+            drawRect(Brush.verticalGradient(
+                0f to Color(0xFF3A3D42),
+                0.5f to Color(0xFF3A3D42),
+                0.5f to Color(0xFF25282C),
+                1f to Color(0xFF25282C)))
+            drawLine(Color.White.copy(alpha = 0.14f), Offset(0f, 1f), Offset(size.width, 1f), 1f)
+        }
+        .border(1.dp, Color(0xFF1A1C1F), RoundedCornerShape(10.dp))
+        .clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Text(text, style = MaterialTheme.typography.labelLarge.copy(
+            color = Setup6.Text, fontWeight = FontWeight.Medium, fontSize = 15.sp))
     }
 }
 

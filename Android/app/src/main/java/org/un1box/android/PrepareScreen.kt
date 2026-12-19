@@ -91,11 +91,14 @@ private val versionOrder = Comparator<CatalogFirmware> { a, b ->
  * What preparing a firmware costs on a recent phone (Poco F3). The iPod touch 2G only writes files (iOS 4 adds a
  * 12 s keybag boot); later systems also boot iOS twice (the data-protection keybag, then iOS's first-start setup):
  * iPod touch 4G 6.1.6 took 195 s. The iPhone 5 (iOS 10) took 1221 s on the Poco and peaks at 8.0 GB plus its 2.0 GB IPSW.
+ * The iPhone 4s writes 2 PPN chips of 8.96 GB each (17.9 GB, 16.7 GiB), and importing the base can copy it once more, so
+ * 35 GB free is the safe figure; the space estimate is its flash image, not a measured peak like the iPhone 5's.
  */
 private data class PreparationCost(val time: String, val space: String, val note: String = "")
 private fun preparationCost(firmware: CatalogFirmware?) = when (firmware?.board) {
     "n72ap" -> PreparationCost("about a minute", "1.5 GB")
     "n42ap" -> PreparationCost("20 to 40 minutes", "10 GB", "Keep the phone plugged in.")
+    "n94ap" -> PreparationCost("a few minutes", "35 GB", "The flash image is about 18 GB. You can leave Un1box while it works.")
     else -> PreparationCost("a few minutes", "5 GB")
 }
 
@@ -159,19 +162,23 @@ private fun SectionLabel(text: String) {
 }
 
 @Composable
-private fun ChoiceRow(icon: ImageVector?, title: String, detail: String, enabled: Boolean, tag: String, badge: Support? = null, onClick: () -> Unit) {
+private fun ChoiceRow(product: String?, icon: ImageVector?, title: String, detail: String, enabled: Boolean, tag: String, badge: Support? = null, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)
         .ios6CellLacquer()
         .clickable(enabled = enabled, onClick = onClick).alpha(if (enabled) 1f else 0.45f).padding(12.dp).testTag(tag),
         verticalAlignment = Alignment.CenterVertically) {
-        if (icon != null) {
+        if (product != null) {
+            // The model's own front, so the list shows the device it prepares rather than a generic phone.
+            DeviceArt(product, null, Modifier.width(30.dp).height(34.dp))
+            Spacer(Modifier.width(12.dp))
+        } else if (icon != null) {
             Box(Modifier.size(30.dp).ios6Lacquer(RoundedCornerShape(7.dp), Ios6.ButtonTop, Ios6.ButtonBottom, Ios6.ButtonEdge),
                 contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(17.dp), tint = Color.White) }
             Spacer(Modifier.width(12.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, style = MaterialTheme.typography.titleMedium, color = Ios6.Ink)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = Ios6.InkSecondary)
         }
         if (badge != null) SupportBadge(badge)
     }
@@ -231,7 +238,7 @@ private fun range(firmwares: List<CatalogFirmware>): String {
 
 @Composable
 private fun DeviceRow(state: PrepareState, product: String, detail: String, support: Support) {
-    ChoiceRow(if (product.startsWith("iPad")) LtIcons.Tablet else LtIcons.Phone, shortProductName(product), detail, true, "prepare_device_$product", support) {
+    ChoiceRow(product, null, shortProductName(product), detail, true, "prepare_device_$product", support) {
         state.productType = product
         if (state.firmware?.productType != product) state.firmwareId = ""
         state.step = PrepareStep.VERSION
@@ -253,7 +260,7 @@ private fun VersionStep(state: PrepareState) {
         for (firmware in group.sortedBy { it.id != recommendedFirmware }) {
             val detail = (if (firmware.id == recommendedFirmware) "Recommended · " else "") + released(firmware) +
                 if (firmware.id in state.supported) "" else "\nPrepared on a computer, then added here"
-            ChoiceRow(null, "iOS ${firmware.label}", detail, true, "prepare_version_${firmware.id}") {
+            ChoiceRow(null, null, "iOS ${firmware.label}", detail, true, "prepare_version_${firmware.id}") {
                 state.firmwareId = firmware.id; state.step = PrepareStep.FILES
             }
         }
@@ -280,14 +287,14 @@ private fun ColumnScope.PreparedCopyStep(state: PrepareState, busy: Boolean, onC
             else -> LtColors.Warning
         })
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).ios6CellLacquer().padding(14.dp)) {
-        Text("Prepared system", style = MaterialTheme.typography.titleSmall)
+        Text("Prepared system", style = MaterialTheme.typography.titleSmall, color = Ios6.Ink)
         Text("${firmware.id}.itbase, made from ${firmware.fileName}", style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+            color = Ios6.InkSecondary)
         Spacer(Modifier.height(8.dp))
         Text("On a Mac, Light Touch for Mac's firmwarekit tool prepares it and packs it into an .itbase folder. Copy that folder to this phone, then choose it here:",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            style = MaterialTheme.typography.bodySmall, color = Ios6.InkSecondary)
         Text("firmwarekit create --id ${firmware.id} …\nfirmwarekit pack-base …", Modifier.padding(vertical = 8.dp),
-            style = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace))
+            style = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, color = Ios6.Ink))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onChoosePrepared, enabled = !busy, modifier = Modifier.testTag("prepare_choose_prepared")) { Text("Choose the folder") }
             TextButton(onClick = { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
@@ -394,9 +401,9 @@ private fun Card(icon: ImageVector, title: String, done: Boolean, detail: String
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(title, style = MaterialTheme.typography.titleSmall, color = Ios6.Ink)
                 Text(detail, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    color = Ios6.InkSecondary)
             }
             if (done) Icon(Icons.Filled.CheckCircle, "Ready", Modifier.padding(start = 6.dp), tint = MaterialTheme.colorScheme.primary)
             IconButton(onClick = onChoose, enabled = chooseEnabled, modifier = Modifier.testTag(chooseTag)) {

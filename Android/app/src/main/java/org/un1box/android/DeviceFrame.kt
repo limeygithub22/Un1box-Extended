@@ -67,7 +67,8 @@ internal data class DeviceSkin(
             board.startsWith("n81") -> ipodTouch4
             board.startsWith("n42") -> iphone5
             board.startsWith("k48") -> ipad
-            board.startsWith("m68") || board.startsWith("n82") || board.startsWith("n88") || board.startsWith("n90") -> iphone
+            board.startsWith("m68") || board.startsWith("n82") || board.startsWith("n88") || board.startsWith("n90") ||
+                board.startsWith("n94") -> iphone
             else -> ipodTouch2
         }
     }
